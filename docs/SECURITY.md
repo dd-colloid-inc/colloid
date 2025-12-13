@@ -616,7 +616,7 @@ auth:
 │  ├── Server-side web → OAuth 2.1 (confidential client)              │
 │  └── High-security → OAuth 2.1 + DPoP                               │
 │                                                                      │
-│  with existing IdP?                                       │
+│  Integrating with existing IdP?                                      │
 │  └── Yes → OIDC with your IdP                                       │
 │                                                                      │
 │  Simple JWT validation only?                                         │

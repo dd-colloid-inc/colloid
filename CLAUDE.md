@@ -59,7 +59,6 @@ This guide is complemented by specialized skills and commands:
 | `/lint` | Check formatting and clippy |
 | `/add-runtime` | Scaffold new runtime type |
 | `/add-middleware` | Scaffold new HTTP middleware |
-| `/add-mcp-method` | Scaffold new MCP method handler |
 | `/review` | Code review checklist |
 
 ## Build & Run
@@ -94,43 +93,61 @@ crates/
 ├── colloid/                  # Main binary
 │   └── src/
 │       ├── main.rs
-│       ├── server.rs         # Axum HTTP server
 │       ├── handlers/         # Request handlers
 │       │   ├── mcp.rs        # MCP JSON-RPC handler
 │       │   ├── config.rs     # Auto-config client endpoints
-│       │   └── health.rs     # Health/ready endpoints
+│       │   ├── health.rs     # Health/ready endpoints
+│       │   ├── metrics.rs    # Prometheus metrics endpoint
+│       │   ├── servers.rs    # Server management endpoints
+│       │   ├── sse.rs        # SSE transport handler
+│       │   ├── ui.rs         # Web UI handler
+│       │   └── workflow.rs   # Workflow execution handler
 │       ├── middleware/       # HTTP middleware
 │       └── config.rs
 ├── colloid-core/             # Protocol & transport
 │   └── src/
 │       ├── protocol/         # JSON-RPC, MCP types
-│       ├── transport/        # HTTP, SSE, stdio
-│       ├── session/          # Session management
-│       ├── router/           # Tool/resource routing
 │       ├── filter/           # Request/response filtering
 │       ├── workflow/         # Workflow engine
+│       ├── router.rs         # Tool/resource routing
+│       ├── session.rs        # Session management
+│       ├── transport.rs      # Transport abstraction
+│       ├── validation.rs     # Input validation
 │       └── error.rs          # Error types
 ├── colloid-server/           # Server management
 │   └── src/
-│       ├── registry/         # Server catalog
 │       ├── runtime/          # Process, container, remote
 │       │   ├── process.rs    # Stdio process runtime
 │       │   ├── container.rs  # Docker container runtime
-│       │   └── remote.rs     # HTTP proxy runtime
-│       ├── health/           # Health checking
+│       │   ├── remote.rs     # HTTP proxy runtime
+│       │   └── stdio.rs      # Stdio transport
+│       ├── resilience/       # Resilience patterns
+│       │   ├── circuit_breaker.rs  # Circuit breaker
+│       │   ├── health.rs     # Health checking
+│       │   ├── retry.rs      # Retry logic
+│       │   └── timeout.rs    # Timeout handling
 │       ├── secrets/          # Secret management
-│       └── resilience/       # Circuit breaker, retry, timeout
-└── colloid-admin/            # Enterprise features
+│       ├── registry.rs       # Server catalog
+│       ├── pool.rs           # Connection pooling
+│       └── error.rs          # Error types
+├── colloid-admin/            # Enterprise features
+│   └── src/
+│       ├── auth/             # OAuth 2.1, JWT, API key
+│       │   ├── oauth2.rs     # OAuth 2.1 with PKCE/DPoP
+│       │   ├── jwt.rs        # JWT validation
+│       │   └── api_key.rs    # API key auth
+│       ├── rbac/             # Role-based access control
+│       │   ├── engine.rs     # RBAC engine
+│       │   └── rate_limit.rs # Rate limiting
+│       ├── audit/            # Audit logging
+│       ├── telemetry/        # OpenTelemetry
+│       ├── idempotency/      # Idempotency handling
+│       └── error.rs          # Error types
+└── colloid-operator/         # Kubernetes operator (optional)
     └── src/
-        ├── auth/             # OAuth 2.1, JWT, API key
-        │   ├── oauth2.rs     # OAuth 2.1 with PKCE/DPoP
-        │   ├── jwt.rs        # JWT validation
-        │   └── apikey.rs     # API key auth
-        ├── rbac/             # Role-based access
-        ├── audit/            # Audit logging
-        ├── ratelimit/        # Rate limiting
-        ├── telemetry/        # OpenTelemetry
-        └── idempotency/      # Idempotency handling
+        ├── controller.rs     # Reconciliation logic
+        ├── crd.rs            # Custom Resource Definitions
+        └── error.rs          # Error types
 ```
 
 ---

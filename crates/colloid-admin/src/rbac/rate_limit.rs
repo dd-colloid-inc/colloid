@@ -41,7 +41,10 @@ impl RateLimiter {
 
     /// Check if request is allowed for the given key.
     pub fn check(&self, key: &str) -> bool {
-        let mut buckets = self.buckets.lock().unwrap();
+        let mut buckets = match self.buckets.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
         let now = Instant::now();
         let rate = self.config.requests_per_minute as f64 / 60.0;
 
@@ -66,7 +69,10 @@ impl RateLimiter {
 
     /// Get time until next token is available.
     pub fn retry_after(&self, key: &str) -> Duration {
-        let buckets = self.buckets.lock().unwrap();
+        let buckets = match self.buckets.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
         let rate = self.config.requests_per_minute as f64 / 60.0;
 
         if let Some(bucket) = buckets.get(key) {

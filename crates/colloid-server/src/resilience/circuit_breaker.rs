@@ -52,15 +52,16 @@ impl CircuitBreaker {
 
     /// Check if request is allowed.
     pub fn allow_request(&self) -> bool {
-        let state = *self.state.read().unwrap();
+        let state = self.read_state();
 
         match state {
             CircuitState::Closed => true,
             CircuitState::Open => {
                 // Check if recovery timeout has passed
-                if let Some(last) = *self.last_failure.read().unwrap() {
+                let last_failure = self.read_last_failure();
+                if let Some(last) = last_failure {
                     if last.elapsed() >= self.config.recovery_timeout {
-                        *self.state.write().unwrap() = CircuitState::HalfOpen;
+                        self.write_state(CircuitState::HalfOpen);
                         self.success_count.store(0, Ordering::SeqCst);
                         return true;
                     }
@@ -73,13 +74,13 @@ impl CircuitBreaker {
 
     /// Record a successful call.
     pub fn record_success(&self) {
-        let state = *self.state.read().unwrap();
+        let state = self.read_state();
 
         match state {
             CircuitState::HalfOpen => {
                 let count = self.success_count.fetch_add(1, Ordering::SeqCst) + 1;
                 if count >= self.config.success_threshold {
-                    *self.state.write().unwrap() = CircuitState::Closed;
+                    self.write_state(CircuitState::Closed);
                     self.failure_count.store(0, Ordering::SeqCst);
                 }
             }
@@ -92,19 +93,19 @@ impl CircuitBreaker {
 
     /// Record a failed call.
     pub fn record_failure(&self) {
-        *self.last_failure.write().unwrap() = Some(Instant::now());
+        self.write_last_failure(Some(Instant::now()));
 
-        let state = *self.state.read().unwrap();
+        let state = self.read_state();
 
         match state {
             CircuitState::Closed => {
                 let count = self.failure_count.fetch_add(1, Ordering::SeqCst) + 1;
                 if count >= self.config.failure_threshold {
-                    *self.state.write().unwrap() = CircuitState::Open;
+                    self.write_state(CircuitState::Open);
                 }
             }
             CircuitState::HalfOpen => {
-                *self.state.write().unwrap() = CircuitState::Open;
+                self.write_state(CircuitState::Open);
             }
             _ => {}
         }
@@ -112,7 +113,37 @@ impl CircuitBreaker {
 
     /// Get current state.
     pub fn state(&self) -> CircuitState {
-        *self.state.read().unwrap()
+        self.read_state()
+    }
+
+    // Helper methods for safe RwLock access
+
+    fn read_state(&self) -> CircuitState {
+        match self.state.read() {
+            Ok(guard) => *guard,
+            Err(poisoned) => *poisoned.into_inner(),
+        }
+    }
+
+    fn write_state(&self, new_state: CircuitState) {
+        match self.state.write() {
+            Ok(mut guard) => *guard = new_state,
+            Err(poisoned) => *poisoned.into_inner() = new_state,
+        }
+    }
+
+    fn read_last_failure(&self) -> Option<Instant> {
+        match self.last_failure.read() {
+            Ok(guard) => *guard,
+            Err(poisoned) => *poisoned.into_inner(),
+        }
+    }
+
+    fn write_last_failure(&self, value: Option<Instant>) {
+        match self.last_failure.write() {
+            Ok(mut guard) => *guard = value,
+            Err(poisoned) => *poisoned.into_inner() = value,
+        }
     }
 }
 

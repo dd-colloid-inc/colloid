@@ -32,7 +32,7 @@ spec:
                   default: "colloid:latest"
                 port:
                   type: integer
-                  default: 3000
+                  default: 3001
                 auth:
                   type: object
                   properties:

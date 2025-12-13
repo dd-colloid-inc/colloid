@@ -34,7 +34,7 @@ RUN chown -R colloid:colloid /app
 
 USER colloid
 
-EXPOSE 3000
+EXPOSE 3001
 
 ENTRYPOINT ["/app/colloid"]
 CMD ["--config", "/app/config.yaml"]

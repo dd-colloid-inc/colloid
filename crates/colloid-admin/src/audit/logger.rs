@@ -68,7 +68,7 @@ impl AuditLogger {
         self.log(AuditEvent {
             timestamp: SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_secs(),
             event_type: AuditEventType::ToolCall,
             actor: actor.to_string(),
@@ -84,7 +84,7 @@ impl AuditLogger {
         self.log(AuditEvent {
             timestamp: SystemTime::now()
                 .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap()
+                .unwrap_or_default()
                 .as_secs(),
             event_type: AuditEventType::AuthorizationDenied,
             actor: actor.to_string(),

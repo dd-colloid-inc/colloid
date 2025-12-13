@@ -164,14 +164,13 @@ async fn handle_tools_list(state: &AppState, request: &JsonRpcRequest) -> JsonRp
         "Aggregated tools from all servers"
     );
 
-    JsonRpcResponse::success(
-        request.id.clone(),
-        serde_json::to_value(ListToolsResult {
-            tools: aggregated_tools,
-            next_cursor: None,
-        })
-        .unwrap(),
-    )
+    let result = serde_json::to_value(ListToolsResult {
+        tools: aggregated_tools,
+        next_cursor: None,
+    })
+    .unwrap_or_else(|_| serde_json::json!({"tools": [], "next_cursor": null}));
+
+    JsonRpcResponse::success(request.id.clone(), result)
 }
 
 #[tracing::instrument(

@@ -1,0 +1,74 @@
+# Colloid MCP Gateway - Example Configuration
+# Copy this file to config.yaml and modify as needed
+
+# Server settings
+server:
+  host: "0.0.0.0"
+  port: 3001
+
+# Authentication
+auth:
+  api_keys:
+    # API keys must be at least 32 characters for security
+    - key: "your-secure-api-key-at-least-32-characters-long"
+      subject: "admin@example.com"
+      roles:
+        - admin
+
+# Rate limiting
+rate_limit:
+  requests_per_minute: 60
+  burst: 10
+
+# MCP Server definitions
+servers:
+  # Example: GitHub MCP Server (using npx)
+  - id: github
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-github"
+    env:
+      GITHUB_TOKEN: "${GITHUB_TOKEN}"  # Set via environment variable
+
+  # Example: Filesystem MCP Server
+  # - id: filesystem
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-filesystem"
+  #     - "/workspace"
+
+  # Example: Slack MCP Server
+  # - id: slack
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-slack"
+  #   env:
+  #     SLACK_TOKEN: "${SLACK_TOKEN}"
+
+  # Example: Remote MCP Server (HTTP proxy)
+  # - id: remote-api
+  #   runtime:
+  #     type: remote
+  #     url: "https://mcp.example.com"
+  #     headers:
+  #       Authorization: "Bearer ${REMOTE_TOKEN}"
+  #     timeout: 30s
+
+  # Example: Container MCP Server (Docker)
+  # - id: isolated-server
+  #   runtime:
+  #     type: container
+  #     image: "ghcr.io/modelcontextprotocol/server-github:latest"
+  #     security:
+  #       network_mode: none
+  #       read_only: true
+  #       cap_drop:
+  #         - ALL
+  #     resources:
+  #       memory: "256Mi"
+  #       cpu: "0.5"
+  #   env:
+  #     GITHUB_TOKEN: "${GITHUB_TOKEN}"

@@ -15,15 +15,22 @@ colloid/
 │   │   └── src/           # Unit tests inline
 │   ├── colloid-server/
 │   │   └── src/           # Unit tests inline
-│   └── colloid-admin/
+│   ├── colloid-admin/
+│   │   └── src/           # Unit tests inline
+│   └── colloid-operator/
 │       └── src/           # Unit tests inline
-└── tests/
-    ├── e2e/               # End-to-end tests
-    │   └── gateway_test.rs
-    └── fixtures/          # Test data
-        ├── config/
-        └── servers/
 ```
+
+> **Note:** Integration tests (`tests/` directory) are planned but not yet implemented.
+> When adding integration tests, create the following structure:
+> ```
+> tests/
+> ├── e2e/               # End-to-end tests
+> │   └── gateway_test.rs
+> └── fixtures/          # Test data
+>     ├── config/
+>     └── servers/
+> ```
 
 ## Unit Testing
 

@@ -130,7 +130,36 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let workflows = WorkflowRegistry::new();
-    // TODO: Load workflows from config file when workflow config is added
+
+    // Load workflows from config
+    for workflow_def in &config.workflows.definitions {
+        use colloid_core::{Workflow, WorkflowStep};
+        let steps: Vec<WorkflowStep> = workflow_def
+            .steps
+            .iter()
+            .map(|s| WorkflowStep {
+                id: s.id.clone(),
+                tool: s.tool.clone(),
+                inputs: s.inputs.clone(),
+                depends_on: s.depends_on.clone(),
+                condition: s.condition.clone(),
+            })
+            .collect();
+
+        let workflow = Workflow {
+            name: workflow_def.name.clone(),
+            description: workflow_def.description.clone(),
+            steps,
+            outputs: std::collections::HashMap::new(),
+        };
+        workflows.register(workflow);
+        tracing::info!(workflow = %workflow_def.name, "Registered workflow from config");
+    }
+
+    // Load workflows from directory if specified
+    if let Some(ref dir) = config.workflows.directory {
+        tracing::info!(directory = %dir, "Workflow directory configured (loading not yet implemented)");
+    }
 
     let state = Arc::new(AppState {
         sessions: SessionManager::new(),

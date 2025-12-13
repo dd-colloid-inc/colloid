@@ -57,12 +57,12 @@ pub struct ExecuteWorkflowParams {
 }
 
 /// Parameters for workflows/list method.
-#[derive(Debug, Clone, Deserialize)]
-#[allow(dead_code)]
+#[derive(Debug, Clone, Default, Deserialize)]
 pub struct ListWorkflowsParams {
-    /// Optional cursor for pagination.
+    /// Optional cursor for pagination (reserved for future use).
     #[serde(default)]
-    pub cursor: Option<String>,
+    #[allow(dead_code)]
+    cursor: Option<String>,
 }
 
 /// Result of workflows/list method.
@@ -119,6 +119,15 @@ pub fn handle_workflows_list(
     workflows: &WorkflowRegistry,
     request: &JsonRpcRequest,
 ) -> JsonRpcResponse {
+    // Parse params (optional, for pagination support)
+    let _params: ListWorkflowsParams = request
+        .params
+        .as_ref()
+        .and_then(|p| serde_json::from_value(p.clone()).ok())
+        .unwrap_or_default();
+
+    // TODO: Implement pagination using _params.cursor when needed
+
     let workflow_list: Vec<WorkflowInfo> = workflows
         .list()
         .iter()
@@ -131,14 +140,13 @@ pub fn handle_workflows_list(
         })
         .collect();
 
-    JsonRpcResponse::success(
-        request.id.clone(),
-        serde_json::to_value(ListWorkflowsResult {
-            workflows: workflow_list,
-            next_cursor: None,
-        })
-        .unwrap(),
-    )
+    let result = serde_json::to_value(ListWorkflowsResult {
+        workflows: workflow_list,
+        next_cursor: None,
+    })
+    .unwrap_or_else(|_| serde_json::json!({"workflows": [], "next_cursor": null}));
+
+    JsonRpcResponse::success(request.id.clone(), result)
 }
 
 /// Handle workflows/execute method.
@@ -280,7 +288,16 @@ pub async fn handle_workflows_execute(
         error: workflow_error,
     };
 
-    JsonRpcResponse::success(request.id.clone(), serde_json::to_value(result).unwrap())
+    let result_value = serde_json::to_value(result).unwrap_or_else(|_| {
+        serde_json::json!({
+            "success": false,
+            "output": null,
+            "steps": null,
+            "error": "Failed to serialize workflow result"
+        })
+    });
+
+    JsonRpcResponse::success(request.id.clone(), result_value)
 }
 
 #[cfg(test)]

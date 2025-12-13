@@ -30,7 +30,7 @@ pub async fn client_config(
 ) -> impl IntoResponse {
     let base_url = query
         .url
-        .unwrap_or_else(|| "http://localhost:3000".to_string());
+        .unwrap_or_else(|| "http://localhost:3001".to_string());
     let token = query.token.unwrap_or_else(|| "<YOUR_API_KEY>".to_string());
 
     let config = match client.as_str() {
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn test_claude_desktop_config() {
-        let config = claude_desktop_config("http://localhost:3000", "test-key");
+        let config = claude_desktop_config("http://localhost:3001", "test-key");
         assert!(config["mcpServers"]["colloid"]["url"]
             .as_str()
             .unwrap()
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn test_cursor_config() {
-        let config = cursor_config("http://localhost:3000", "test-key");
+        let config = cursor_config("http://localhost:3001", "test-key");
         assert!(config["mcp"]["servers"].is_array());
     }
 }

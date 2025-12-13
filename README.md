@@ -45,7 +45,7 @@ Colloid sits between your LLM applications and MCP servers, providing centralize
 ### Build
 
 ```bash
-git clone https://github.com/your-org/colloid.git
+git clone https://github.com/colloid-mcp/colloid.git
 cd colloid
 cargo build --release
 ```
@@ -57,7 +57,7 @@ Create a `config.yaml` file:
 ```yaml
 server:
   host: "0.0.0.0"
-  port: 3000
+  port: 3001
 
 auth:
   api_keys:
@@ -107,7 +107,7 @@ servers:
 docker build -t colloid .
 
 # Run with config
-docker run -p 3000:3000 -v $(pwd)/config.yaml:/app/config.yaml colloid
+docker run -p 3001:3001 -v $(pwd)/config.yaml:/app/config.yaml colloid
 ```
 
 ## Usage
@@ -115,7 +115,7 @@ docker run -p 3000:3000 -v $(pwd)/config.yaml:/app/config.yaml colloid
 ### Initialize Session
 
 ```bash
-curl -X POST http://localhost:3000/mcp \
+curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{
@@ -133,7 +133,7 @@ curl -X POST http://localhost:3000/mcp \
 ### List Tools
 
 ```bash
-curl -X POST http://localhost:3000/mcp \
+curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}'
@@ -144,7 +144,7 @@ curl -X POST http://localhost:3000/mcp \
 Tools are namespaced by server ID (`server:tool`):
 
 ```bash
-curl -X POST http://localhost:3000/mcp \
+curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{
@@ -163,7 +163,7 @@ curl -X POST http://localhost:3000/mcp \
 Use `X-Idempotency-Key` header for safe retries:
 
 ```bash
-curl -X POST http://localhost:3000/mcp \
+curl -X POST http://localhost:3001/mcp \
   -H "Authorization: Bearer your-api-key" \
   -H "X-Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", ...}'
@@ -174,7 +174,7 @@ curl -X POST http://localhost:3000/mcp \
 For streaming responses:
 
 ```bash
-curl -N http://localhost:3000/mcp/sse \
+curl -N http://localhost:3001/mcp/sse \
   -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long"
 ```
 
@@ -199,7 +199,7 @@ Colloid provides auto-generated configurations for popular MCP clients:
 ### Claude Desktop
 
 ```bash
-curl http://localhost:3000/config/claude-desktop
+curl http://localhost:3001/config/claude-desktop
 ```
 
 Returns:
@@ -207,7 +207,7 @@ Returns:
 {
   "mcpServers": {
     "colloid": {
-      "url": "http://localhost:3000/mcp/sse",
+      "url": "http://localhost:3001/mcp/sse",
       "transport": "sse"
     }
   }
@@ -217,7 +217,7 @@ Returns:
 ### Cursor
 
 ```bash
-curl http://localhost:3000/config/cursor
+curl http://localhost:3001/config/cursor
 ```
 
 ## Tool Namespacing
@@ -262,7 +262,7 @@ Remote runtime validates URLs to prevent SSRF attacks:
 Chain multiple tool calls into automated workflows:
 
 ```bash
-curl -X POST http://localhost:3000/mcp \
+curl -X POST http://localhost:3001/mcp \
   -H "Authorization: Bearer your-api-key" \
   -d '{
     "jsonrpc": "2.0",

@@ -21,7 +21,7 @@ Direct binary deployment for development or simple setups.
 
 ```bash
 # Clone repository
-git clone https://github.com/your-org/colloid.git
+git clone https://github.com/colloid-mcp/colloid.git
 cd colloid
 
 # Build release binary

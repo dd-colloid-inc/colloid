@@ -45,6 +45,41 @@ pub struct Config {
     pub rate_limit: RateLimitConfig,
     #[serde(default)]
     pub servers: Vec<McpServerConfig>,
+    #[serde(default)]
+    pub workflows: WorkflowsConfig,
+}
+
+/// Workflows configuration.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WorkflowsConfig {
+    /// Directory to load workflow definitions from.
+    #[serde(default)]
+    pub directory: Option<String>,
+    /// Inline workflow definitions.
+    #[serde(default)]
+    pub definitions: Vec<WorkflowDefinition>,
+}
+
+/// Workflow definition in config.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkflowDefinition {
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub steps: Vec<WorkflowStepConfig>,
+}
+
+/// Workflow step configuration.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkflowStepConfig {
+    pub id: String,
+    pub tool: String,
+    #[serde(default)]
+    pub inputs: std::collections::HashMap<String, serde_json::Value>,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    #[serde(default)]
+    pub condition: Option<String>,
 }
 
 impl Config {
@@ -106,7 +141,7 @@ fn default_host() -> String {
 }
 
 fn default_port() -> u16 {
-    3000
+    3001
 }
 
 impl Default for ServerConfig {
@@ -209,6 +244,7 @@ mod tests {
                 args: vec![],
                 env: HashMap::new(),
             }],
+            workflows: WorkflowsConfig::default(),
         };
         assert!(config.validate().is_ok());
     }

@@ -7,7 +7,7 @@ image:
 
 service:
   type: ClusterIP
-  port: 3000
+  port: 3001
 
 resources:
   limits:
@@ -20,7 +20,7 @@ resources:
 config:
   server:
     host: "0.0.0.0"
-    port: 3000
+    port: 3001
   auth:
     api_keys: []
   rate_limit:
