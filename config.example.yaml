@@ -1,29 +1,45 @@
 # Colloid Configuration Example
+#
+# Copy this file to config.yaml and customize for your environment.
+# See README.md for full documentation.
 
 server:
+  # Host to bind to (0.0.0.0 for all interfaces)
   host: "0.0.0.0"
+  # Port to listen on
   port: 3000
 
 auth:
   api_keys:
-    - key: "your-api-key-here"
+    # API keys must be at least 32 characters for security (256 bits of entropy)
+    # Generate a secure key: openssl rand -hex 32
+    - key: "your-secure-api-key-at-least-32-characters-long"
       subject: "user@example.com"
       roles:
         - admin
 
+    # Example: read-only user
+    # - key: "another-secure-key-minimum-32-characters-here"
+    #   subject: "readonly@example.com"
+    #   roles:
+    #     - viewer
+
 rate_limit:
+  # Maximum requests per minute per user
   requests_per_minute: 60
+  # Burst allowance (requests allowed above rate limit temporarily)
   burst: 10
 
+# MCP Servers to connect to
 servers:
-  # Example: GitHub MCP Server
+  # Example: GitHub MCP Server (stdio process)
   # - id: github
   #   command: npx
   #   args:
   #     - "-y"
   #     - "@modelcontextprotocol/server-github"
   #   env:
-  #     GITHUB_TOKEN: "${GITHUB_TOKEN}"
+  #     GITHUB_TOKEN: "your-github-token"
 
   # Example: Filesystem MCP Server
   # - id: filesystem
@@ -32,3 +48,22 @@ servers:
   #     - "-y"
   #     - "@modelcontextprotocol/server-filesystem"
   #     - "/workspace"
+
+  # Example: Slack MCP Server
+  # - id: slack
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-slack"
+  #   env:
+  #     SLACK_BOT_TOKEN: "xoxb-your-token"
+  #     SLACK_TEAM_ID: "T12345678"
+
+  # Example: Custom MCP Server
+  # - id: custom
+  #   command: /path/to/your/mcp-server
+  #   args:
+  #     - "--config"
+  #     - "/path/to/config.json"
+  #   env:
+  #     API_KEY: "your-api-key"

@@ -1,11 +1,13 @@
 //! Remote HTTP runtime for MCP servers.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use colloid_core::{JsonRpcRequest, JsonRpcResponse, Transport};
 use reqwest::Client;
 use tokio::sync::Mutex;
+use url::Url;
 
 use crate::{Result, ServerError};
 
@@ -18,6 +20,98 @@ pub struct RemoteConfig {
     pub auth_header: Option<String>,
     /// Request timeout in seconds (default: 30)
     pub timeout_secs: u64,
+    /// Allow connections to private/internal networks (default: false for security)
+    pub allow_private_networks: bool,
+}
+
+/// Check if an IPv4 address is private/internal.
+fn is_private_ipv4(ip: &Ipv4Addr) -> bool {
+    ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_documentation()
+        || ip.is_unspecified()
+        // Cloud metadata endpoints (169.254.x.x)
+        || (ip.octets()[0] == 169 && ip.octets()[1] == 254)
+        // AWS/GCP/Azure metadata (169.254.169.254)
+        || *ip == Ipv4Addr::new(169, 254, 169, 254)
+}
+
+/// Check if an IPv6 address is private/internal.
+fn is_private_ipv6(ip: &Ipv6Addr) -> bool {
+    ip.is_loopback() || ip.is_unspecified()
+        // Unique local (fc00::/7)
+        || (ip.segments()[0] & 0xfe00) == 0xfc00
+        // Link-local (fe80::/10)
+        || (ip.segments()[0] & 0xffc0) == 0xfe80
+}
+
+/// Check if an IP address is private/internal.
+fn is_private_ip(ip: &IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_private_ipv4(v4),
+        IpAddr::V6(v6) => is_private_ipv6(v6),
+    }
+}
+
+/// Validate a URL for SSRF protection.
+fn validate_url_for_ssrf(url: &str, allow_private: bool) -> Result<Url> {
+    let parsed = Url::parse(url).map_err(|e| ServerError::Config(format!("Invalid URL: {}", e)))?;
+
+    // Only allow http and https schemes
+    match parsed.scheme() {
+        "http" | "https" => {}
+        scheme => {
+            return Err(ServerError::Config(format!(
+                "Unsupported URL scheme: {} (only http/https allowed)",
+                scheme
+            )))
+        }
+    }
+
+    // Get host
+    let host = parsed
+        .host_str()
+        .ok_or_else(|| ServerError::Config("URL has no host".to_string()))?;
+
+    // Resolve hostname to IP addresses
+    let port = parsed
+        .port()
+        .unwrap_or(if parsed.scheme() == "https" { 443 } else { 80 });
+    let socket_addr = format!("{}:{}", host, port);
+
+    // Check if this is a raw IP address
+    if let Ok(ip) = host.parse::<IpAddr>() {
+        if !allow_private && is_private_ip(&ip) {
+            return Err(ServerError::Config(format!(
+                "SSRF protection: private IP address not allowed: {}",
+                ip
+            )));
+        }
+    } else {
+        // Resolve hostname and check all resolved IPs
+        match socket_addr.to_socket_addrs() {
+            Ok(addrs) => {
+                for addr in addrs {
+                    if !allow_private && is_private_ip(&addr.ip()) {
+                        return Err(ServerError::Config(format!(
+                            "SSRF protection: hostname {} resolves to private IP {}",
+                            host,
+                            addr.ip()
+                        )));
+                    }
+                }
+            }
+            Err(e) => {
+                // DNS resolution failed - this could be a temporary issue or invalid hostname
+                tracing::warn!(host = %host, error = %e, "Failed to resolve hostname for SSRF check");
+                // In strict mode, we'd reject. For now, log and allow (can be made stricter)
+            }
+        }
+    }
+
+    Ok(parsed)
 }
 
 impl Default for RemoteConfig {
@@ -26,6 +120,7 @@ impl Default for RemoteConfig {
             url: "http://localhost:3001".to_string(),
             auth_header: None,
             timeout_secs: 30,
+            allow_private_networks: false,
         }
     }
 }
@@ -132,7 +227,12 @@ impl RemoteRuntime {
     }
 
     /// Connect to a remote MCP server.
+    ///
+    /// Validates the URL for SSRF protection before connecting.
     pub async fn connect(&self, config: &RemoteConfig) -> Result<Box<dyn Transport>> {
+        // SSRF protection: validate URL before connecting
+        validate_url_for_ssrf(&config.url, config.allow_private_networks)?;
+
         let transport = RemoteTransport::new(config.clone())?;
 
         // Optionally ping the server to verify connectivity
@@ -184,12 +284,14 @@ mod tests {
         assert_eq!(config.url, "http://localhost:3001");
         assert!(config.auth_header.is_none());
         assert_eq!(config.timeout_secs, 30);
+        assert!(!config.allow_private_networks);
     }
 
     #[test]
     fn test_mcp_endpoint() {
         let config = RemoteConfig {
             url: "http://example.com/api".to_string(),
+            allow_private_networks: true, // Allow for test
             ..Default::default()
         };
         let transport = RemoteTransport::new(config).unwrap();
@@ -200,9 +302,55 @@ mod tests {
     fn test_mcp_endpoint_trailing_slash() {
         let config = RemoteConfig {
             url: "http://example.com/api/".to_string(),
+            allow_private_networks: true, // Allow for test
             ..Default::default()
         };
         let transport = RemoteTransport::new(config).unwrap();
         assert_eq!(transport.mcp_endpoint(), "http://example.com/api/mcp");
+    }
+
+    #[test]
+    fn test_ssrf_blocks_private_ipv4() {
+        // Should block private IPs when allow_private_networks is false
+        assert!(validate_url_for_ssrf("http://192.168.1.1:3001", false).is_err());
+        assert!(validate_url_for_ssrf("http://10.0.0.1:3001", false).is_err());
+        assert!(validate_url_for_ssrf("http://172.16.0.1:3001", false).is_err());
+        assert!(validate_url_for_ssrf("http://127.0.0.1:3001", false).is_err());
+        assert!(validate_url_for_ssrf("http://169.254.169.254:80", false).is_err());
+    }
+
+    #[test]
+    fn test_ssrf_allows_private_when_enabled() {
+        // Should allow private IPs when allow_private_networks is true
+        assert!(validate_url_for_ssrf("http://192.168.1.1:3001", true).is_ok());
+        assert!(validate_url_for_ssrf("http://127.0.0.1:3001", true).is_ok());
+    }
+
+    #[test]
+    fn test_ssrf_blocks_invalid_schemes() {
+        assert!(validate_url_for_ssrf("file:///etc/passwd", false).is_err());
+        assert!(validate_url_for_ssrf("ftp://example.com", false).is_err());
+        assert!(validate_url_for_ssrf("gopher://example.com", false).is_err());
+    }
+
+    #[test]
+    fn test_ssrf_allows_http_https() {
+        // Public IPs should be allowed
+        assert!(validate_url_for_ssrf("http://8.8.8.8:3001", false).is_ok());
+        assert!(validate_url_for_ssrf("https://8.8.8.8:443", false).is_ok());
+    }
+
+    #[test]
+    fn test_private_ip_detection() {
+        // Private IPv4
+        assert!(is_private_ipv4(&Ipv4Addr::new(192, 168, 1, 1)));
+        assert!(is_private_ipv4(&Ipv4Addr::new(10, 0, 0, 1)));
+        assert!(is_private_ipv4(&Ipv4Addr::new(172, 16, 0, 1)));
+        assert!(is_private_ipv4(&Ipv4Addr::new(127, 0, 0, 1)));
+        assert!(is_private_ipv4(&Ipv4Addr::new(169, 254, 169, 254)));
+
+        // Public IPv4
+        assert!(!is_private_ipv4(&Ipv4Addr::new(8, 8, 8, 8)));
+        assert!(!is_private_ipv4(&Ipv4Addr::new(1, 1, 1, 1)));
     }
 }

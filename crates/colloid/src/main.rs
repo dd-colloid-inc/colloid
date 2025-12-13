@@ -16,6 +16,7 @@ use colloid_core::{InputValidator, SessionManager, ToolRouter};
 use colloid_server::{ProcessConfig, ServerRegistry};
 use tokio::net::TcpListener;
 use tokio::signal;
+use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::EnvFilter;
 
@@ -73,12 +74,23 @@ async fn main() -> anyhow::Result<()> {
             key_config.roles.clone(),
         );
     }
+
+    // Development-only fallback key (only in debug builds)
+    #[cfg(debug_assertions)]
     if config.auth.api_keys.is_empty() {
+        tracing::warn!("No API keys configured - using development key. DO NOT USE IN PRODUCTION!");
         api_keys.add_key(
-            "dev-key".to_string(),
-            "developer@example.com".to_string(),
+            "dev-key-not-for-production".to_string(),
+            "developer@localhost".to_string(),
             vec!["admin".to_string()],
         );
+    }
+
+    // In release builds, require explicit API key configuration
+    #[cfg(not(debug_assertions))]
+    if config.auth.api_keys.is_empty() {
+        tracing::error!("No API keys configured. Authentication is required in production.");
+        anyhow::bail!("No API keys configured. Please configure at least one API key.");
     }
 
     let mut rbac = RbacEngine::new();
@@ -155,11 +167,16 @@ async fn main() -> anyhow::Result<()> {
             middleware::auth_middleware,
         ));
 
+    // Maximum request body size (1MB for JSON-RPC requests)
+    const MAX_BODY_SIZE: usize = 1024 * 1024;
+
     let app = Router::new()
         .merge(public)
         .merge(mcp_routes)
         .nest("/v1", v1_routes)
+        .layer(axum_mw::from_fn(middleware::security_headers_middleware))
         .layer(axum_mw::from_fn(middleware::version_middleware))
+        .layer(RequestBodyLimitLayer::new(MAX_BODY_SIZE))
         .layer(TraceLayer::new_for_http())
         .with_state(state);
 

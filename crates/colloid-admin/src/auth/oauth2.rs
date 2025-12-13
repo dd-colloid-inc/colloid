@@ -16,6 +16,7 @@ use openidconnect::{
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 use super::Identity;
 use crate::{AdminError, Result};
@@ -269,8 +270,17 @@ impl OAuth2Provider {
     }
 
     /// Validate CSRF state token.
+    ///
+    /// Uses constant-time comparison to prevent timing attacks.
     pub fn validate_state(&self, state: &str, auth_request: &AuthorizationRequest) -> Result<()> {
-        if state != auth_request.csrf_token {
+        let state_bytes = state.as_bytes();
+        let expected_bytes = auth_request.csrf_token.as_bytes();
+
+        // Length check and constant-time comparison
+        let is_valid =
+            state_bytes.len() == expected_bytes.len() && state_bytes.ct_eq(expected_bytes).into();
+
+        if !is_valid {
             return Err(AdminError::AuthFailed(
                 "Invalid state parameter".to_string(),
             ));
@@ -323,8 +333,15 @@ impl Pkce {
     }
 
     /// Verify that a challenge matches the verifier.
+    ///
+    /// Uses constant-time comparison to prevent timing attacks.
     pub fn verify(verifier: &str, challenge: &str) -> bool {
-        Self::generate_challenge(verifier) == challenge
+        let computed = Self::generate_challenge(verifier);
+        let computed_bytes = computed.as_bytes();
+        let challenge_bytes = challenge.as_bytes();
+
+        computed_bytes.len() == challenge_bytes.len()
+            && computed_bytes.ct_eq(challenge_bytes).into()
     }
 }
 

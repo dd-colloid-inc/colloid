@@ -11,7 +11,8 @@
       "Bash(cargo tree:*)",
       "Bash(xargs ls:*)",
       "Bash(cargo fmt:*)",
-      "Bash(cargo doc:*)"
+      "Bash(cargo doc:*)",
+      "Bash(find:*)"
     ],
     "deny": [],
     "ask": []

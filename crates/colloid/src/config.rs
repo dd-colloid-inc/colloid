@@ -21,7 +21,7 @@ pub enum ConfigError {
     #[error("Empty command for server: {0}")]
     EmptyCommand(String),
 
-    #[error("API key too short for subject '{0}' (minimum 8 characters)")]
+    #[error("API key too short for subject '{0}' (minimum 32 characters required for security)")]
     ApiKeyTooShort(String),
 
     #[error("Rate limit requests_per_minute must be > 0")]
@@ -125,10 +125,13 @@ pub struct AuthConfig {
     pub api_keys: Vec<ApiKeyConfig>,
 }
 
+/// Minimum API key length for security (256 bits of entropy).
+const MIN_API_KEY_LENGTH: usize = 32;
+
 impl AuthConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         for key_config in &self.api_keys {
-            if key_config.key.len() < 8 {
+            if key_config.key.len() < MIN_API_KEY_LENGTH {
                 return Err(ConfigError::ApiKeyTooShort(key_config.subject.clone()));
             }
         }

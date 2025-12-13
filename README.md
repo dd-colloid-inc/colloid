@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./colloid.png" alt="Colloid Logo" width="64">
+</p>
+
 # Colloid
 
 > *Evenly distributed MCP gateway*
@@ -12,9 +16,9 @@ Colloid sits between your LLM applications and MCP servers, providing centralize
 ┌─────────────┐     ┌─────────────────┐     ┌─────────────────┐
 │   Clients   │     │     Colloid     │     │  MCP Servers    │
 │             │     │                 │     │                 │
-│ Claude      │────▶│ • Authenticate  │────▶│ GitHub MCP      │
+│ Claude      │────>│ • Authenticate  │────>│ GitHub MCP      │
 │ Desktop     │     │ • Authorize     │     │ Slack MCP       │
-│             │◀────│ • Route         │◀────│ Database MCP    │
+│             │<────│ • Route         │<────│ Database MCP    │
 │ Custom Apps │     │ • Aggregate     │     │ Custom MCP      │
 │             │     │ • Monitor       │     │                 │
 └─────────────┘     └─────────────────┘     └─────────────────┘
@@ -23,18 +27,20 @@ Colloid sits between your LLM applications and MCP servers, providing centralize
 ## Features
 
 - **Tool Aggregation** - Combine tools from multiple servers with namespacing (`github:create_issue`)
-- **Enterprise Security** - OIDC, JWT, API Keys, RBAC, rate limiting, audit logging
+- **Enterprise Security** - API Keys, RBAC, rate limiting, audit logging, SSRF protection
 - **Resilience** - Circuit breakers, retries, timeouts, idempotency
-- **Observability** - Prometheus metrics, structured logging, health checks
-- **API Versioning** - URL and header-based versioning
+- **Observability** - OpenTelemetry tracing, structured logging, health checks
+- **Workflows** - Chain multiple tool calls into automated workflows
+- **Multiple Runtimes** - Process (stdio), Container (Docker), Remote (HTTP proxy)
 
 ## Quick Start
 
 ### Prerequisites
 
 - Rust 1.75+
+- (Optional) Docker for container runtime
 
-### Installation
+### Build
 
 ```bash
 git clone https://github.com/your-org/colloid.git
@@ -44,46 +50,62 @@ cargo build --release
 
 ### Configuration
 
-Create `config/gateway.yaml`:
+Create a `config.yaml` file:
 
 ```yaml
 server:
   host: "0.0.0.0"
-  port: 8080
+  port: 3000
 
 auth:
   api_keys:
-    enabled: true
-    header: "X-API-Key"
+    # API keys must be at least 32 characters for security
+    - key: "your-secure-api-key-at-least-32-characters-long"
+      subject: "user@example.com"
+      roles:
+        - admin
 
-logging:
-  level: "info"
-  format: "json"
-```
+rate_limit:
+  requests_per_minute: 60
+  burst: 10
 
-Create `config/servers.yaml`:
-
-```yaml
 servers:
+  # Example: GitHub MCP Server
   - id: github
-    runtime:
-      type: process
-      command: "npx"
-      args: ["-y", "@modelcontextprotocol/server-github"]
-      env:
-        GITHUB_TOKEN: "${GITHUB_TOKEN}"
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-github"
+    env:
+      GITHUB_TOKEN: "your-github-token"
 
+  # Example: Filesystem MCP Server
   - id: filesystem
-    runtime:
-      type: process
-      command: "npx"
-      args: ["-y", "@modelcontextprotocol/server-filesystem", "/workspace"]
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-filesystem"
+      - "/workspace"
 ```
 
 ### Run
 
 ```bash
-./target/release/colloid --config config/gateway.yaml
+# With configuration file
+./target/release/colloid --config config.yaml
+
+# Or use default configuration (development only)
+./target/release/colloid
+```
+
+### Docker
+
+```bash
+# Build image
+docker build -t colloid .
+
+# Run with config
+docker run -p 3000:3000 -v $(pwd)/config.yaml:/app/config.yaml colloid
 ```
 
 ## Usage
@@ -91,9 +113,9 @@ servers:
 ### Initialize Session
 
 ```bash
-curl -X POST http://localhost:8080/mcp \
+curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: your-api-key" \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
@@ -109,9 +131,9 @@ curl -X POST http://localhost:8080/mcp \
 ### List Tools
 
 ```bash
-curl -X POST http://localhost:8080/mcp \
+curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: your-api-key" \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}'
 ```
 
@@ -120,9 +142,9 @@ curl -X POST http://localhost:8080/mcp \
 Tools are namespaced by server ID (`server:tool`):
 
 ```bash
-curl -X POST http://localhost:8080/mcp \
+curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: your-api-key" \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 3,
@@ -139,23 +161,62 @@ curl -X POST http://localhost:8080/mcp \
 Use `X-Idempotency-Key` header for safe retries:
 
 ```bash
-curl -X POST http://localhost:8080/mcp \
-  -H "X-API-Key: your-api-key" \
+curl -X POST http://localhost:3000/mcp \
+  -H "Authorization: Bearer your-api-key" \
   -H "X-Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", ...}'
 ```
 
+### Server-Sent Events (SSE)
+
+For streaming responses:
+
+```bash
+curl -N http://localhost:3000/mcp/sse \
+  -H "Authorization: Bearer your-api-key"
+```
+
 ## API Endpoints
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/mcp` | POST | MCP JSON-RPC endpoint |
-| `/v1/mcp` | POST | MCP v1 endpoint |
-| `/v2/mcp` | POST | MCP v2 endpoint (with WebSocket) |
-| `/mcp/sse` | GET | Server-Sent Events stream |
-| `/health` | GET | Health check |
-| `/ready` | GET | Readiness check |
-| `/metrics` | GET | Prometheus metrics |
+| Endpoint | Method | Auth | Description |
+|----------|--------|------|-------------|
+| `/health` | GET | No | Health check |
+| `/servers` | GET | No | List registered MCP servers |
+| `/config` | GET | No | List available client configurations |
+| `/config/{client}` | GET | No | Get client-specific configuration |
+| `/ui` | GET | No | Web UI |
+| `/mcp` | POST | Yes | MCP JSON-RPC endpoint |
+| `/mcp/sse` | GET | Yes | Server-Sent Events stream |
+| `/v1/mcp` | POST | Yes | Versioned MCP endpoint |
+| `/v1/mcp/sse` | GET | Yes | Versioned SSE endpoint |
+
+## Client Configuration
+
+Colloid provides auto-generated configurations for popular MCP clients:
+
+### Claude Desktop
+
+```bash
+curl http://localhost:3000/config/claude-desktop
+```
+
+Returns:
+```json
+{
+  "mcpServers": {
+    "colloid": {
+      "url": "http://localhost:3000/mcp/sse",
+      "transport": "sse"
+    }
+  }
+}
+```
+
+### Cursor
+
+```bash
+curl http://localhost:3000/config/cursor
+```
 
 ## Tool Namespacing
 
@@ -165,33 +226,61 @@ curl -X POST http://localhost:8080/mcp \
 | slack | `send_message` | `slack:send_message` |
 | database | `query` | `database:query` |
 
+## Security
+
+### API Key Requirements
+
+- Minimum 32 characters (256 bits of entropy)
+- Constant-time comparison to prevent timing attacks
+- In production, API keys are required (no default keys)
+
+### Security Headers
+
+All responses include security headers:
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `X-XSS-Protection: 1; mode=block`
+- `Content-Security-Policy: default-src 'none'`
+- `Cache-Control: no-store`
+
+### SSRF Protection
+
+Remote runtime validates URLs to prevent SSRF attacks:
+- Blocks private IP addresses (10.x, 192.168.x, 127.x, etc.)
+- Blocks cloud metadata endpoints (169.254.169.254)
+- Only allows http/https schemes
+
+### Request Limits
+
+- Maximum body size: 1MB
+- Rate limiting: Configurable per-user limits
+
+## Workflows
+
+Chain multiple tool calls into automated workflows:
+
+```bash
+curl -X POST http://localhost:3000/mcp \
+  -H "Authorization: Bearer your-api-key" \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "workflows/list"
+  }'
+```
+
+## Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `RUST_LOG` | Log level filter | `colloid=info` |
+| `CONFIG_PATH` | Config file path | `config.yaml` |
+
 ## Documentation
 
-- [INDEX.md](INDEX.md) - Documentation index and navigation
-- [ARCHITECTURE.md](ARCHITECTURE.md) - Technical design and system architecture
-- [CLAUDE.md](CLAUDE.md) - Developer guide and code conventions
-
-### Claude Code Integration
-
-This project includes Claude Code skills and commands for AI-assisted development:
-
-- **Skills** (`.claude/skills/`) - Domain knowledge for implementation:
-  - `mcp-protocol.md` - MCP protocol types and handlers
-  - `security.md` - Authentication and authorization patterns
-  - `observability.md` - OpenTelemetry and metrics
-  - `testing.md` - Test patterns and strategies
-  - `container-runtime.md` - Docker container isolation
-  - `rust-patterns.md` - Rust idioms and patterns
-
-- **Commands** (`.claude/commands/`) - Development workflows:
-  - `/build` - Build the project
-  - `/test` - Run tests
-  - `/lint` - Check code quality
-  - `/add-middleware` - Add new HTTP middleware
-  - `/add-runtime` - Add new server runtime
-  - `/add-mcp-method` - Add MCP method handler
-  - `/review` - Code review checklist
-  - `/docs` - Generate documentation
+- [ARCHITECTURE.md](ARCHITECTURE.md) - System design and technical details
+- [CLAUDE.md](CLAUDE.md) - Developer guide and code patterns
+- [INDEX.md](INDEX.md) - Documentation index
 
 ## License
 

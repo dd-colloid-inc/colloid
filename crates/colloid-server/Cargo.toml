@@ -16,6 +16,7 @@ dashmap.workspace = true
 bollard.workspace = true
 reqwest.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "macros"] }

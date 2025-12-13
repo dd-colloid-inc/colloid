@@ -17,6 +17,9 @@ pub enum ServerError {
     #[error("Request timeout after {0:?}")]
     Timeout(Duration),
 
+    #[error("Configuration error: {0}")]
+    Config(String),
+
     #[error("Core error: {0}")]
     Core(#[from] colloid_core::CoreError),
 }

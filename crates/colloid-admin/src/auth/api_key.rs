@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 
+use subtle::ConstantTimeEq;
+
 use crate::{AdminError, Result};
 
 /// Identity extracted from authentication.
@@ -12,6 +14,8 @@ pub struct Identity {
 }
 
 /// API key validator.
+///
+/// Uses constant-time comparison to prevent timing attacks.
 pub struct ApiKeyValidator {
     keys: HashMap<String, Identity>,
 }
@@ -29,11 +33,26 @@ impl ApiKeyValidator {
     }
 
     /// Validate an API key and return the identity.
+    ///
+    /// Uses constant-time comparison to prevent timing attacks.
+    /// All stored keys are compared regardless of match to ensure
+    /// consistent timing.
     pub fn validate(&self, key: &str) -> Result<Identity> {
-        self.keys
-            .get(key)
-            .cloned()
-            .ok_or_else(|| AdminError::AuthFailed("Invalid API key".to_string()))
+        let key_bytes = key.as_bytes();
+        let mut matched_identity: Option<Identity> = None;
+
+        // Compare against all keys in constant time to prevent timing attacks
+        for (stored_key, identity) in &self.keys {
+            let stored_bytes = stored_key.as_bytes();
+
+            // Only compare if lengths match (length itself leaks some info,
+            // but this is acceptable for API keys as they should be fixed length)
+            if stored_bytes.len() == key_bytes.len() && stored_bytes.ct_eq(key_bytes).into() {
+                matched_identity = Some(identity.clone());
+            }
+        }
+
+        matched_identity.ok_or_else(|| AdminError::AuthFailed("Invalid API key".to_string()))
     }
 }
 
