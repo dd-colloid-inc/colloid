@@ -1,5 +1,7 @@
 <p align="center">
-  <img src="./colloid.png" alt="Colloid Logo" width="64">
+  <picture>
+    <img src="docs/images/colloid.png" alt="Colloid Logo" width="64">
+  </picture>
 </p>
 
 # Colloid
@@ -113,9 +115,9 @@ docker run -p 3000:3000 -v $(pwd)/config.yaml:/app/config.yaml colloid
 ### Initialize Session
 
 ```bash
-curl -X POST http://localhost:3001/mcp \
+curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long" \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
@@ -131,9 +133,9 @@ curl -X POST http://localhost:3001/mcp \
 ### List Tools
 
 ```bash
-curl -X POST http://localhost:3001/mcp \
+curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long" \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}'
 ```
 
@@ -142,9 +144,9 @@ curl -X POST http://localhost:3001/mcp \
 Tools are namespaced by server ID (`server:tool`):
 
 ```bash
-curl -X POST http://localhost:3001/mcp \
+curl -X POST http://localhost:3000/mcp \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long" \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 3,
@@ -161,8 +163,8 @@ curl -X POST http://localhost:3001/mcp \
 Use `X-Idempotency-Key` header for safe retries:
 
 ```bash
-curl -X POST http://localhost:3001/mcp \
-  -H "X-API-Key: your-api-key" \
+curl -X POST http://localhost:3000/mcp \
+  -H "Authorization: Bearer your-api-key" \
   -H "X-Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", ...}'
 ```
@@ -172,8 +174,8 @@ curl -X POST http://localhost:3001/mcp \
 For streaming responses:
 
 ```bash
-curl -N http://localhost:3001/mcp/sse \
-  -H "X-API-Key: your-api-key"
+curl -N http://localhost:3000/mcp/sse \
+  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long"
 ```
 
 ## API Endpoints
@@ -181,7 +183,6 @@ curl -N http://localhost:3001/mcp/sse \
 | Endpoint | Method | Auth | Description |
 |----------|--------|------|-------------|
 | `/health` | GET | No | Health check |
-| `/metrics` | GET | No | Prometheus metrics |
 | `/servers` | GET | No | List registered MCP servers |
 | `/config` | GET | No | List available client configurations |
 | `/config/{client}` | GET | No | Get client-specific configuration |
@@ -198,7 +199,7 @@ Colloid provides auto-generated configurations for popular MCP clients:
 ### Claude Desktop
 
 ```bash
-curl http://localhost:3001/config/claude-desktop
+curl http://localhost:3000/config/claude-desktop
 ```
 
 Returns:
@@ -206,7 +207,7 @@ Returns:
 {
   "mcpServers": {
     "colloid": {
-      "url": "http://localhost:3001/mcp/sse",
+      "url": "http://localhost:3000/mcp/sse",
       "transport": "sse"
     }
   }
@@ -216,7 +217,7 @@ Returns:
 ### Cursor
 
 ```bash
-curl http://localhost:3001/config/cursor
+curl http://localhost:3000/config/cursor
 ```
 
 ## Tool Namespacing
@@ -261,8 +262,8 @@ Remote runtime validates URLs to prevent SSRF attacks:
 Chain multiple tool calls into automated workflows:
 
 ```bash
-curl -X POST http://localhost:3001/mcp \
-  -H "X-API-Key: your-api-key" \
+curl -X POST http://localhost:3000/mcp \
+  -H "Authorization: Bearer your-api-key" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
@@ -279,25 +280,9 @@ curl -X POST http://localhost:3001/mcp \
 
 ## Documentation
 
-### User Guides
-
-| Document | Description |
-|----------|-------------|
-| [Configuration](docs/CONFIGURATION.md) | All configuration options and examples |
-| [Runtimes](docs/RUNTIMES.md) | Process, Container, and Remote runtime types |
-| [Security](docs/SECURITY.md) | Authentication (API Key, JWT, OAuth 2.1, DPoP), RBAC |
-| [API Reference](docs/API.md) | HTTP endpoints and MCP protocol methods |
-| [Workflows](docs/WORKFLOWS.md) | Workflow engine and orchestration |
-| [Observability](docs/OBSERVABILITY.md) | Metrics, tracing, and logging |
-| [Deployment](docs/DEPLOYMENT.md) | Docker, Kubernetes, and production deployment |
-
-### Developer Guides
-
-| Document | Description |
-|----------|-------------|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System design and technical details |
-| [CLAUDE.md](CLAUDE.md) | Developer guide and code patterns |
-| [INDEX.md](INDEX.md) | Full documentation index |
+- [ARCHITECTURE.md](ARCHITECTURE.md) - System design and technical details
+- [CLAUDE.md](CLAUDE.md) - Developer guide and code patterns
+- [INDEX.md](INDEX.md) - Documentation index
 
 ## License
 
