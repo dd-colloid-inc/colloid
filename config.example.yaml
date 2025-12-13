@@ -78,3 +78,47 @@ servers:
   #     - "/path/to/config.json"
   #   env:
   #     API_KEY: "your-api-key"
+
+  # Example: Remote MCP Server (HTTP proxy)
+  # - id: remote-api
+  #   runtime:
+  #     type: remote
+  #     url: "https://mcp.example.com"
+  #     headers:
+  #       Authorization: "Bearer ${REMOTE_TOKEN}"
+  #     timeout: 30s
+
+  # Example: Container MCP Server (Docker)
+  # - id: isolated-server
+  #   runtime:
+  #     type: container
+  #     image: "ghcr.io/modelcontextprotocol/server-github:latest"
+  #     security:
+  #       network_mode: none
+  #       read_only: true
+  #       cap_drop:
+  #         - ALL
+  #     resources:
+  #       memory: "256Mi"
+  #       cpu: "0.5"
+  #   env:
+  #     GITHUB_TOKEN: "${GITHUB_TOKEN}"
+
+# Workflow definitions (optional)
+# workflows:
+#   directory: "./workflows"  # Load workflow YAML files from directory
+#   definitions:
+#     - name: "example-workflow"
+#       description: "Example multi-step workflow"
+#       steps:
+#         - id: step1
+#           tool: "github:list_issues"
+#           inputs:
+#             repo: "owner/repo"
+#         - id: step2
+#           tool: "slack:send_message"
+#           inputs:
+#             channel: "#notifications"
+#             message: "Found issues: ${steps.step1.result}"
+#           depends_on:
+#             - step1
