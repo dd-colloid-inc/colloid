@@ -16,6 +16,7 @@ pub use error::{AdminError, Result};
 pub use idempotency::{IdempotencyConfig, IdempotencyStore};
 pub use rbac::{Permission, RateLimitConfig, RateLimiter, RbacEngine, Role};
 pub use telemetry::{
-    init_telemetry, shutdown_telemetry, CircuitBreakerMetrics, HealthCheckMetrics,
+    get_metrics_output, inc_requests_error, inc_requests_success, inc_requests_total,
+    inc_tool_calls, init_telemetry, shutdown_telemetry, CircuitBreakerMetrics, HealthCheckMetrics,
     RateLimiterMetrics, RequestMetrics, SpanBuilder, TelemetryConfig,
 };

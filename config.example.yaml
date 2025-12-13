@@ -7,7 +7,7 @@ server:
   # Host to bind to (0.0.0.0 for all interfaces)
   host: "0.0.0.0"
   # Port to listen on
-  port: 3000
+  port: 3001
 
 auth:
   api_keys:
@@ -32,7 +32,18 @@ rate_limit:
 
 # MCP Servers to connect to
 servers:
-  # Example: GitHub MCP Server (stdio process)
+  # Example: Telegram MCP Server
+  # Get API credentials from https://my.telegram.org/apps
+  # - id: telegram
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@chaindead/telegram-mcp"
+  #   env:
+  #     TG_APP_ID: "your-telegram-app-id"
+  #     TG_API_HASH: "your-telegram-api-hash"
+
+  # Example: GitHub MCP Server
   # - id: github
   #   command: npx
   #   args:

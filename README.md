@@ -278,9 +278,25 @@ curl -X POST http://localhost:3000/mcp \
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) - System design and technical details
-- [CLAUDE.md](CLAUDE.md) - Developer guide and code patterns
-- [INDEX.md](INDEX.md) - Documentation index
+### User Guides
+
+| Document | Description |
+|----------|-------------|
+| [Configuration](docs/CONFIGURATION.md) | All configuration options and examples |
+| [Runtimes](docs/RUNTIMES.md) | Process, Container, and Remote runtime types |
+| [Security](docs/SECURITY.md) | Authentication (API Key, JWT, OAuth 2.1, DPoP), RBAC |
+| [API Reference](docs/API.md) | HTTP endpoints and MCP protocol methods |
+| [Workflows](docs/WORKFLOWS.md) | Workflow engine and orchestration |
+| [Observability](docs/OBSERVABILITY.md) | Metrics, tracing, and logging |
+| [Deployment](docs/DEPLOYMENT.md) | Docker, Kubernetes, and production deployment |
+
+### Developer Guides
+
+| Document | Description |
+|----------|-------------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design and technical details |
+| [CLAUDE.md](CLAUDE.md) | Developer guide and code patterns |
+| [INDEX.md](INDEX.md) | Full documentation index |
 
 ## License
 

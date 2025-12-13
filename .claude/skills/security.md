@@ -189,7 +189,7 @@ pub async fn auth_middleware(
             return Err(AuthError::InvalidHeader);
         }
     }
-    // Try API key
+    // Try API key header
     else if let Some(api_key) = request.headers().get("X-API-Key") {
         let key = api_key.to_str().map_err(|_| AuthError::InvalidHeader)?;
         auth.validate_api_key(key)?

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use colloid_core::Transport;
+use colloid_core::{JsonRpcRequest, Transport};
 use dashmap::DashMap;
 use tokio::process::Child;
 
@@ -31,9 +31,22 @@ impl ServerRegistry {
         }
     }
 
-    /// Register and start a new server.
+    /// Register and start a new server, then initialize it.
     pub async fn register(&self, id: String, config: ProcessConfig) -> Result<Arc<ServerInstance>> {
         let (process, transport) = self.runtime.spawn(&config).await?;
+
+        // Initialize the MCP server
+        let init_request = JsonRpcRequest::new(
+            1i64,
+            "initialize",
+        ).with_params(serde_json::json!({
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "colloid", "version": env!("CARGO_PKG_VERSION") }
+        }));
+
+        transport.send(&init_request).await?;
+        let _init_response = transport.receive().await?;
 
         let instance = Arc::new(ServerInstance {
             id: id.clone(),

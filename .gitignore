@@ -19,6 +19,9 @@ Cargo.lock
 *.key
 secrets/
 
+# Configuration (use config.example.yaml as template)
+config.yaml
+
 # Logs
 *.log
 logs/

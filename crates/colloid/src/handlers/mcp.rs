@@ -5,7 +5,10 @@ use axum::{
     http::{HeaderMap, StatusCode},
     Extension, Json,
 };
-use colloid_admin::{AuditOutcome, Identity, RateLimiterMetrics, RequestMetrics};
+use colloid_admin::{
+    inc_requests_error, inc_requests_success, inc_requests_total, inc_tool_calls, AuditOutcome,
+    Identity, RateLimiterMetrics, RequestMetrics,
+};
 use colloid_core::{
     error_codes, CallToolParams, JsonRpcError, JsonRpcRequest, JsonRpcResponse, ListToolsResult,
     Tool,
@@ -31,6 +34,9 @@ pub async fn mcp_handler(
     headers: HeaderMap,
     Json(request): Json<JsonRpcRequest>,
 ) -> Result<Json<JsonRpcResponse>, StatusCode> {
+    // Increment total requests counter
+    inc_requests_total();
+
     let metrics = RequestMetrics::start(&request.method).with_subject(&identity.subject);
 
     // Check idempotency key
@@ -43,6 +49,7 @@ pub async fn mcp_handler(
     if let Some(ref key) = idempotency_key {
         if let Some(cached_response) = state.idempotency.get(key) {
             tracing::debug!(idempotency_key = %key, "Returning cached response");
+            inc_requests_success();
             metrics.record_success();
             return Ok(Json(cached_response));
         }
@@ -61,7 +68,10 @@ pub async fn mcp_handler(
     let response = match request.method.as_str() {
         "initialize" => handle_initialize(&request),
         "tools/list" => handle_tools_list(&state, &request).await,
-        "tools/call" => handle_tools_call(&state, &identity, &request).await,
+        "tools/call" => {
+            inc_tool_calls();
+            handle_tools_call(&state, &identity, &request).await
+        }
         "workflows/list" => super::workflow::handle_workflows_list(&state.workflows, &request),
         "workflows/execute" => {
             super::workflow::handle_workflows_execute(&state, &state.workflows, &identity, &request)
@@ -78,8 +88,10 @@ pub async fn mcp_handler(
 
     // Record metrics based on response
     if let Some(ref error) = response.error {
+        inc_requests_error();
         metrics.record_failure(error.code, &error.message);
     } else {
+        inc_requests_success();
         metrics.record_success();
     }
 

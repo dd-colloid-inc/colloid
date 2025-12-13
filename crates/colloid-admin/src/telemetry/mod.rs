@@ -6,11 +6,75 @@ use opentelemetry::trace::TracerProvider;
 use opentelemetry::KeyValue;
 use opentelemetry_otlp::WithExportConfig;
 use opentelemetry_sdk::{runtime, trace as sdktrace, Resource};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use tracing_opentelemetry::OpenTelemetryLayer;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::EnvFilter;
+
+// Global metrics counters
+static REQUESTS_TOTAL: AtomicU64 = AtomicU64::new(0);
+static REQUESTS_SUCCESS: AtomicU64 = AtomicU64::new(0);
+static REQUESTS_ERROR: AtomicU64 = AtomicU64::new(0);
+static TOOL_CALLS_TOTAL: AtomicU64 = AtomicU64::new(0);
+static RATE_LIMIT_REJECTIONS: AtomicU64 = AtomicU64::new(0);
+
+/// Increment request counter.
+pub fn inc_requests_total() {
+    REQUESTS_TOTAL.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Increment success counter.
+pub fn inc_requests_success() {
+    REQUESTS_SUCCESS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Increment error counter.
+pub fn inc_requests_error() {
+    REQUESTS_ERROR.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Increment tool calls counter.
+pub fn inc_tool_calls() {
+    TOOL_CALLS_TOTAL.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Increment rate limit rejections counter.
+pub fn inc_rate_limit_rejections() {
+    RATE_LIMIT_REJECTIONS.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Get Prometheus-formatted metrics output.
+pub fn get_metrics_output() -> String {
+    format!(
+        r#"# HELP colloid_requests_total Total number of MCP requests
+# TYPE colloid_requests_total counter
+colloid_requests_total {}
+
+# HELP colloid_requests_success_total Total successful requests
+# TYPE colloid_requests_success_total counter
+colloid_requests_success_total {}
+
+# HELP colloid_requests_error_total Total failed requests
+# TYPE colloid_requests_error_total counter
+colloid_requests_error_total {}
+
+# HELP colloid_tool_calls_total Total tool executions
+# TYPE colloid_tool_calls_total counter
+colloid_tool_calls_total {}
+
+# HELP colloid_rate_limit_rejections_total Total rate limit rejections
+# TYPE colloid_rate_limit_rejections_total counter
+colloid_rate_limit_rejections_total {}
+"#,
+        REQUESTS_TOTAL.load(Ordering::Relaxed),
+        REQUESTS_SUCCESS.load(Ordering::Relaxed),
+        REQUESTS_ERROR.load(Ordering::Relaxed),
+        TOOL_CALLS_TOTAL.load(Ordering::Relaxed),
+        RATE_LIMIT_REJECTIONS.load(Ordering::Relaxed),
+    )
+}
 
 /// Configuration for OpenTelemetry.
 #[derive(Debug, Clone)]

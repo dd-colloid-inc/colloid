@@ -53,7 +53,11 @@ pub struct AppState {
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env().add_directive("colloid=info".parse()?))
+        .with_env_filter(
+            EnvFilter::from_default_env()
+                .add_directive("colloid=info".parse()?)
+                .add_directive("audit=info".parse()?),
+        )
         .init();
 
     let cli = Cli::parse();
@@ -144,6 +148,7 @@ async fn main() -> anyhow::Result<()> {
     // Public routes
     let public = Router::new()
         .route("/health", get(handlers::health_handler))
+        .route("/metrics", get(handlers::metrics_handler))
         .route("/servers", get(handlers::list_servers))
         .route("/config", get(handlers::list_clients))
         .route("/config/{client}", get(handlers::client_config))
