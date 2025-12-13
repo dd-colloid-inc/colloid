@@ -36,10 +36,7 @@ impl ServerRegistry {
         let (process, transport) = self.runtime.spawn(&config).await?;
 
         // Initialize the MCP server
-        let init_request = JsonRpcRequest::new(
-            1i64,
-            "initialize",
-        ).with_params(serde_json::json!({
+        let init_request = JsonRpcRequest::new(1i64, "initialize").with_params(serde_json::json!({
             "protocolVersion": "2025-06-18",
             "capabilities": {},
             "clientInfo": { "name": "colloid", "version": env!("CARGO_PKG_VERSION") }

@@ -34,6 +34,39 @@ GET /health
 
 ---
 
+### Metrics
+
+Prometheus-compatible metrics endpoint.
+
+```http
+GET /metrics
+```
+
+**Response:**
+```prometheus
+# HELP colloid_requests_total Total number of MCP requests
+# TYPE colloid_requests_total counter
+colloid_requests_total 1234
+
+# HELP colloid_requests_success_total Total successful requests
+# TYPE colloid_requests_success_total counter
+colloid_requests_success_total 1200
+
+# HELP colloid_requests_error_total Total failed requests
+# TYPE colloid_requests_error_total counter
+colloid_requests_error_total 34
+
+# HELP colloid_tool_calls_total Total tool executions
+# TYPE colloid_tool_calls_total counter
+colloid_tool_calls_total 567
+
+# HELP colloid_rate_limit_rejections_total Total rate limit rejections
+# TYPE colloid_rate_limit_rejections_total counter
+colloid_rate_limit_rejections_total 12
+```
+
+---
+
 ### List Servers
 
 List all registered MCP servers.

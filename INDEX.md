@@ -10,6 +10,18 @@ Quick navigation for all Colloid documentation.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System design, security, resilience patterns |
 | [CLAUDE.md](CLAUDE.md) | Developer guide, code patterns, implementation |
 
+## User Guides
+
+| Document | Description |
+|----------|-------------|
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | All configuration options and examples |
+| [docs/RUNTIMES.md](docs/RUNTIMES.md) | Process, Container, Remote runtime types |
+| [docs/SECURITY.md](docs/SECURITY.md) | API Key, JWT, OAuth 2.1, DPoP, OIDC, RBAC |
+| [docs/API.md](docs/API.md) | HTTP endpoints and MCP protocol methods |
+| [docs/WORKFLOWS.md](docs/WORKFLOWS.md) | Workflow engine and orchestration |
+| [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) | Metrics, tracing, and logging |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker, Kubernetes deployment |
+
 ## Architecture Overview
 
 ```
