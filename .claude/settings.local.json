@@ -14,7 +14,8 @@
       "Bash(cargo doc:*)",
       "Bash(find:*)",
       "Bash(git add:*)",
-      "Bash(git commit:*)"
+      "Bash(git commit:*)",
+      "Bash(docker --version:*)"
     ],
     "deny": [],
     "ask": []
