@@ -13,6 +13,7 @@ Comprehensive documentation for Colloid - MCP Gateway.
 | [Workflows](WORKFLOWS.md) | Workflow engine and orchestration |
 | [Observability](OBSERVABILITY.md) | Metrics, tracing, and logging |
 | [Deployment](DEPLOYMENT.md) | Docker, Kubernetes, and production deployment |
+| [Inspection](INSPECTION.md) | MCP call inspection, policy enforcement, audit logging |
 
 ## Quick Navigation
 
@@ -30,6 +31,7 @@ Comprehensive documentation for Colloid - MCP Gateway.
 - [API Key Authentication](SECURITY.md#api-key-authentication)
 - [Role-Based Access Control](SECURITY.md#rbac)
 - [Rate Limiting](SECURITY.md#rate-limiting)
+- [MCP Call Inspection](INSPECTION.md)
 - [Container Isolation](RUNTIMES.md#container-runtime)
 
 ### Operations
@@ -51,7 +53,7 @@ Comprehensive documentation for Colloid - MCP Gateway.
 │                        Colloid Gateway                               │
 │                                                                      │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐  ┌────────────┐ │
-│  │    Auth     │  │    RBAC     │  │ Rate Limit  │  │   Audit    │ │
+│  │    Auth     │  │    RBAC     │  │ Rate Limit  │  │ Inspection │ │
 │  └─────────────┘  └─────────────┘  └─────────────┘  └────────────┘ │
 │                                                                      │
 │  ┌─────────────────────────────────────────────────────────────────┐│

@@ -3,8 +3,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use colloid_core::inspection::InspectionConfig;
 use serde::Deserialize;
 use thiserror::Error;
+
+/// Minimum encryption key length (32 bytes = 256 bits for AES-256).
+const MIN_ENCRYPTION_KEY_LENGTH: usize = 64; // 32 bytes in hex = 64 chars
 
 /// Configuration validation errors.
 #[derive(Debug, Error)]
@@ -27,6 +31,12 @@ pub enum ConfigError {
     #[error("Rate limit requests_per_minute must be > 0")]
     InvalidRateLimit,
 
+    #[error("Encryption key too short (minimum 64 hex characters / 32 bytes required)")]
+    EncryptionKeyTooShort,
+
+    #[error("Invalid encryption key format (must be hex string)")]
+    InvalidEncryptionKey,
+
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 
@@ -47,6 +57,87 @@ pub struct Config {
     pub servers: Vec<McpServerConfig>,
     #[serde(default)]
     pub workflows: WorkflowsConfig,
+    /// MCP Call Inspection configuration.
+    #[serde(default)]
+    pub inspection: InspectionConfig,
+    /// Secrets management configuration.
+    #[serde(default)]
+    pub secrets: SecretsConfig,
+}
+
+/// Secrets management configuration.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct SecretsConfig {
+    /// Enable secrets management.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Encryption key in hex format (64 characters = 32 bytes).
+    /// Generate with: openssl rand -hex 32
+    #[serde(default)]
+    pub encryption_key: Option<String>,
+    /// Environment variable containing the encryption key.
+    #[serde(default)]
+    pub encryption_key_env: Option<String>,
+    /// Provider type: "memory", "file", "vault", "aws"
+    #[serde(default = "default_secrets_provider")]
+    pub provider: String,
+    /// File path for file provider.
+    #[serde(default)]
+    pub file_path: Option<String>,
+    /// Vault address for vault provider.
+    #[serde(default)]
+    pub vault_addr: Option<String>,
+    /// Vault token (or use VAULT_TOKEN env var).
+    #[serde(default)]
+    pub vault_token: Option<String>,
+    /// Vault mount path.
+    #[serde(default = "default_vault_mount")]
+    pub vault_mount: String,
+    /// AWS region for AWS Secrets Manager.
+    #[serde(default)]
+    #[allow(dead_code)]
+    pub aws_region: Option<String>,
+}
+
+fn default_secrets_provider() -> String {
+    "memory".to_string()
+}
+
+fn default_vault_mount() -> String {
+    "secret".to_string()
+}
+
+impl SecretsConfig {
+    /// Get the encryption key from config or environment.
+    pub fn get_encryption_key(&self) -> Option<String> {
+        // First try direct key
+        if let Some(ref key) = self.encryption_key {
+            return Some(key.clone());
+        }
+        // Then try env var
+        if let Some(ref env_var) = self.encryption_key_env {
+            return std::env::var(env_var).ok();
+        }
+        // Default env var
+        std::env::var("COLLOID_ENCRYPTION_KEY").ok()
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if !self.enabled {
+            return Ok(());
+        }
+
+        if let Some(key) = self.get_encryption_key() {
+            if key.len() < MIN_ENCRYPTION_KEY_LENGTH {
+                return Err(ConfigError::EncryptionKeyTooShort);
+            }
+            // Validate hex format
+            if hex::decode(&key).is_err() {
+                return Err(ConfigError::InvalidEncryptionKey);
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Workflows configuration.
@@ -96,6 +187,7 @@ impl Config {
         self.server.validate()?;
         self.auth.validate()?;
         self.rate_limit.validate()?;
+        self.secrets.validate()?;
         self.validate_servers()?;
         Ok(())
     }
@@ -110,8 +202,35 @@ impl Config {
             if !seen_ids.insert(&server.id) {
                 return Err(ConfigError::DuplicateServerId(server.id.clone()));
             }
-            if server.command.is_empty() {
-                return Err(ConfigError::EmptyCommand(server.id.clone()));
+            // Validate based on runtime type
+            match server.runtime.r#type.as_str() {
+                "process" => {
+                    if server.command.is_empty() {
+                        return Err(ConfigError::EmptyCommand(server.id.clone()));
+                    }
+                }
+                "container" => {
+                    if server.runtime.image.is_none() {
+                        return Err(ConfigError::EmptyCommand(format!(
+                            "{}: container runtime requires 'image'",
+                            server.id
+                        )));
+                    }
+                }
+                "remote" => {
+                    if server.runtime.url.is_none() {
+                        return Err(ConfigError::EmptyCommand(format!(
+                            "{}: remote runtime requires 'url'",
+                            server.id
+                        )));
+                    }
+                }
+                other => {
+                    return Err(ConfigError::EmptyCommand(format!(
+                        "{}: unknown runtime type '{}'",
+                        server.id, other
+                    )));
+                }
             }
         }
         Ok(())
@@ -220,12 +339,73 @@ impl Default for RateLimitConfig {
 /// MCP server configuration.
 #[derive(Debug, Clone, Deserialize)]
 pub struct McpServerConfig {
+    /// Unique server identifier.
     pub id: String,
+    /// Runtime type configuration.
+    #[serde(default)]
+    pub runtime: RuntimeConfig,
+    /// Command to execute (for process runtime).
+    #[serde(default)]
     pub command: String,
+    /// Command arguments (for process runtime).
     #[serde(default)]
     pub args: Vec<String>,
+    /// Environment variables.
     #[serde(default)]
     pub env: HashMap<String, String>,
+}
+
+/// Runtime type configuration.
+#[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)] // Fields used for container/remote runtime configuration
+pub struct RuntimeConfig {
+    /// Runtime type: "process" (default), "container", or "remote".
+    #[serde(default = "default_runtime_type")]
+    pub r#type: String,
+    /// Docker image (for container runtime).
+    #[serde(default)]
+    pub image: Option<String>,
+    /// Remote URL (for remote runtime).
+    #[serde(default)]
+    pub url: Option<String>,
+    /// Authorization header for remote runtime.
+    #[serde(default)]
+    pub auth_header: Option<String>,
+    /// Memory limit for container (e.g., "256Mi").
+    #[serde(default)]
+    pub memory: Option<String>,
+    /// CPU limit for container (e.g., "0.5").
+    #[serde(default)]
+    pub cpu: Option<String>,
+    /// Network mode for container: "none", "bridge", "host".
+    #[serde(default)]
+    pub network_mode: Option<String>,
+    /// Read-only filesystem for container.
+    #[serde(default)]
+    pub read_only: Option<bool>,
+    /// Allow private networks for remote runtime.
+    #[serde(default)]
+    pub allow_private_networks: Option<bool>,
+}
+
+impl Default for RuntimeConfig {
+    fn default() -> Self {
+        Self {
+            r#type: default_runtime_type(),
+            image: None,
+            url: None,
+            auth_header: None,
+            memory: None,
+            cpu: None,
+            network_mode: None,
+            read_only: None,
+            allow_private_networks: None,
+        }
+    }
+}
+
+fn default_runtime_type() -> String {
+    "process".to_string()
 }
 
 #[cfg(test)]
@@ -240,11 +420,14 @@ mod tests {
             rate_limit: RateLimitConfig::default(),
             servers: vec![McpServerConfig {
                 id: "test".to_string(),
+                runtime: RuntimeConfig::default(),
                 command: "echo".to_string(),
                 args: vec![],
                 env: HashMap::new(),
             }],
             workflows: WorkflowsConfig::default(),
+            inspection: InspectionConfig::default(),
+            secrets: SecretsConfig::default(),
         };
         assert!(config.validate().is_ok());
     }
@@ -255,12 +438,14 @@ mod tests {
             servers: vec![
                 McpServerConfig {
                     id: "test".to_string(),
+                    runtime: RuntimeConfig::default(),
                     command: "echo".to_string(),
                     args: vec![],
                     env: HashMap::new(),
                 },
                 McpServerConfig {
                     id: "test".to_string(),
+                    runtime: RuntimeConfig::default(),
                     command: "echo".to_string(),
                     args: vec![],
                     env: HashMap::new(),
@@ -279,6 +464,7 @@ mod tests {
         let config = Config {
             servers: vec![McpServerConfig {
                 id: "test".to_string(),
+                runtime: RuntimeConfig::default(),
                 command: "".to_string(),
                 args: vec![],
                 env: HashMap::new(),

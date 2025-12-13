@@ -3,7 +3,7 @@ name = "colloid"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Colloid - Enterprise MCP Gateway"
+description = "Colloid - MCP Gateway"
 
 [[bin]]
 name = "colloid"
@@ -27,3 +27,6 @@ tracing-subscriber.workspace = true
 anyhow.workspace = true
 dashmap.workspace = true
 thiserror.workspace = true
+uuid.workspace = true
+hex.workspace = true
+regex.workspace = true

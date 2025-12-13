@@ -16,12 +16,6 @@ Technical design document for Colloid.
 4. **Progressive Complexity**: Start simple, add complexity only when needed
 5. **Even Distribution**: Like a colloid, requests are evenly distributed across servers
 
-### Inspiration
-
-- [Obot](https://github.com/obot-platform/obot) - MCP management patterns
-- [ToolHive](https://github.com/stacklok/toolhive) - Security model
-- [KrakenD](https://github.com/krakend/krakend-ce) - Stateless gateway design
-
 ---
 
 ## System Architecture
@@ -41,8 +35,8 @@ Technical design document for Colloid.
 │  ┌─────────────────────────────────────────────────────────────────────┐ │
 │  │                    LAYER 2: Request Processing                       │ │
 │  │  ┌────────────┐  ┌────────────┐  ┌────────────┐  ┌────────────┐    │ │
-│  │  │  Request   │  │  Workflow  │  │  Session   │  │   Input    │    │ │
-│  │  │  Filter    │  │  Engine    │  │  Manager   │  │ Validation │    │ │
+│  │  │ Inspection │  │  Workflow  │  │  Session   │  │   Input    │    │ │
+│  │  │  Engine    │  │  Engine    │  │  Manager   │  │ Validation │    │ │
 │  │  └────────────┘  └────────────┘  └────────────┘  └────────────┘    │ │
 │  └─────────────────────────────────────────────────────────────────────┘ │
 │                                    │                                      │
@@ -96,7 +90,7 @@ colloid/
 | Crate | Responsibility |
 |-------|----------------|
 | `colloid` | HTTP server, request handlers, middleware wiring, client config generator |
-| `colloid-core` | MCP protocol types, transport abstractions, session management, routing, request filtering, workflow engine |
+| `colloid-core` | MCP protocol types, transport abstractions, session management, routing, request filtering, workflow engine, inspection engine |
 | `colloid-server` | Server registry, process/container/remote runtime, health checks, circuit breaker, secret management |
 | `colloid-admin` | Authentication (OAuth 2.1), RBAC, audit logging, rate limiting, OpenTelemetry |
 | `colloid-operator` | Kubernetes CRDs for McpServer resources |
@@ -194,12 +188,61 @@ Server "gitlab" tool "create_issue" → Gateway exposes "gitlab:create_issue"
 |--------|------------|
 | Unauthorized access | API Keys + RBAC |
 | Timing attacks | Constant-time comparison for secrets |
+| Data leakage | Inspection engine redaction policies |
+| Dangerous operations | Policy-based blocking of system tools |
 | Rate abuse | Per-user rate limiting |
 | SSRF | URL validation, private IP blocking |
 | DoS via large payloads | 1MB request body limit |
 | Clickjacking | X-Frame-Options: DENY |
 | XSS | Content-Security-Policy headers |
 | Cascading failure | Circuit breaker |
+
+---
+
+## MCP Call Inspection
+
+The inspection engine provides real-time policy enforcement for all MCP requests:
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                         MCP Request Flow                                 │
+│                                                                          │
+│  Request ──> InspectionEngine ──> Policy Evaluation ──> Actions          │
+│                    │                     │                  │            │
+│                    │                     │                  ├─> Block    │
+│                    │                     │                  ├─> Redact   │
+│                    │                     │                  ├─> RateLimit│
+│                    │                     │                  ├─> Alert    │
+│                    │                     │                  ├─> Log      │
+│                    │                     │                  └─> Transform│
+│                    │                     │                               │
+│                    │                     └──> Metrics                    │
+│                    │                                                     │
+│                    └──> Audit Logger ──> Event Handlers                  │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+### Inspection Features
+
+| Feature | Description |
+|---------|-------------|
+| Policy Enforcement | Block, allow, or modify requests based on configurable rules |
+| Data Protection | Redact sensitive data from requests and responses |
+| Rate Limiting | Control request rates per user, session, tool, or globally |
+| Alerting | Send notifications for security-relevant events |
+| Audit Logging | Track all inspection events for compliance |
+| Metrics | Monitor inspection activity with Prometheus-compatible metrics |
+
+### Pattern Matching
+
+| Matcher | Example | Description |
+|---------|---------|-------------|
+| Tool | `github:*`, `*:delete*` | Glob patterns for tool names |
+| Method | `tools/call` | MCP method matching |
+| Role | `admin`, `!restricted` | Role-based conditions |
+| Argument | `$.password`, `size > 1MB` | JSON path and size conditions |
+
+See [docs/INSPECTION.md](docs/INSPECTION.md) for complete documentation.
 
 ---
 

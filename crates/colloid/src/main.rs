@@ -1,5 +1,6 @@
-//! Colloid - Enterprise MCP Gateway
+//! Colloid - MCP Gateway
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::{
@@ -12,8 +13,12 @@ use colloid_admin::{
     ApiKeyValidator, AuditLogger, IdempotencyStore, Permission,
     RateLimitConfig as AdminRateLimitConfig, RateLimiter, RbacEngine, Role,
 };
-use colloid_core::{InputValidator, SessionManager, ToolRouter};
-use colloid_server::{ProcessConfig, ServerRegistry};
+use colloid_core::{InputValidator, InspectionEngine, SessionManager, ToolRouter};
+use colloid_server::{
+    EnvProvider, FileProvider, MemoryProvider, ProcessConfig, SecretProvider, SecretStore,
+    ServerRegistry, VaultProvider,
+};
+use regex::Regex;
 use tokio::net::TcpListener;
 use tokio::signal;
 use tower_http::limit::RequestBodyLimitLayer;
@@ -27,11 +32,48 @@ mod middleware;
 use config::Config;
 use handlers::WorkflowRegistry;
 
+/// Resolve secret references in environment variables.
+/// Syntax: ${secret:path} where path is the secret path in the store.
+async fn resolve_env_secrets(
+    env: &HashMap<String, String>,
+    secrets: &Option<SecretStore>,
+) -> HashMap<String, String> {
+    let re = Regex::new(r"\$\{secret:([^}]+)\}").unwrap();
+    let mut resolved = HashMap::new();
+
+    for (key, value) in env {
+        if let Some(store) = secrets {
+            let mut result = value.clone();
+            for cap in re.captures_iter(value) {
+                let secret_path = &cap[1];
+                match store.get(secret_path).await {
+                    Ok(secret_value) => {
+                        result = result.replace(&cap[0], &secret_value);
+                    }
+                    Err(e) => {
+                        tracing::warn!(
+                            path = %secret_path,
+                            error = %e,
+                            "Failed to resolve secret reference"
+                        );
+                    }
+                }
+            }
+            resolved.insert(key.clone(), result);
+        } else {
+            // No secrets store, keep original value
+            resolved.insert(key.clone(), value.clone());
+        }
+    }
+
+    resolved
+}
+
 /// Current API version.
 pub const API_VERSION: &str = "v1";
 
 #[derive(Parser)]
-#[command(name = "colloid", version, about = "Colloid - Enterprise MCP Gateway")]
+#[command(name = "colloid", version, about = "Colloid - MCP Gateway")]
 struct Cli {
     #[arg(short, long, default_value = "config.yaml")]
     config: String,
@@ -48,6 +90,10 @@ pub struct AppState {
     pub idempotency: IdempotencyStore,
     pub audit: AuditLogger,
     pub workflows: WorkflowRegistry,
+    /// MCP Call Inspection engine.
+    pub inspection: InspectionEngine,
+    /// Encrypted secrets store.
+    pub secrets: Option<SecretStore>,
 }
 
 #[tokio::main]
@@ -111,21 +157,109 @@ async fn main() -> anyhow::Result<()> {
         burst: config.rate_limit.burst,
     });
 
+    // Initialize secrets store first (needed for resolving ${secret:path} in server env vars)
+    let secrets = if config.secrets.enabled {
+        if let Some(key) = config.secrets.get_encryption_key() {
+            let provider_result: Result<Box<dyn SecretProvider>, _> =
+                match config.secrets.provider.as_str() {
+                    "env" => {
+                        Ok(Box::new(EnvProvider::new("COLLOID_SECRET_"))
+                            as Box<dyn SecretProvider>)
+                    }
+                    "file" => {
+                        let path = config
+                            .secrets
+                            .file_path
+                            .clone()
+                            .unwrap_or_else(|| "secrets.json".to_string());
+                        FileProvider::new(path.into())
+                            .map(|p| Box::new(p) as Box<dyn SecretProvider>)
+                    }
+                    "vault" => {
+                        let addr = config
+                            .secrets
+                            .vault_addr
+                            .clone()
+                            .or_else(|| std::env::var("VAULT_ADDR").ok())
+                            .unwrap_or_else(|| "http://127.0.0.1:8200".to_string());
+                        let token = config
+                            .secrets
+                            .vault_token
+                            .clone()
+                            .or_else(|| std::env::var("VAULT_TOKEN").ok())
+                            .unwrap_or_default();
+                        Ok(Box::new(VaultProvider::new(
+                            addr,
+                            token,
+                            config.secrets.vault_mount.clone(),
+                        )) as Box<dyn SecretProvider>)
+                    }
+                    _ => Ok(Box::new(MemoryProvider::new()) as Box<dyn SecretProvider>),
+                };
+
+            match provider_result {
+                Ok(provider) => match SecretStore::from_hex_key(provider, &key) {
+                    Ok(store) => {
+                        tracing::info!(provider = %config.secrets.provider, "Secrets store initialized");
+                        Some(store)
+                    }
+                    Err(e) => {
+                        tracing::error!(error = %e, "Failed to initialize secrets store");
+                        None
+                    }
+                },
+                Err(e) => {
+                    tracing::error!(error = %e, "Failed to create secrets provider");
+                    None
+                }
+            }
+        } else {
+            tracing::warn!("Secrets enabled but no encryption key configured");
+            None
+        }
+    } else {
+        None
+    };
+
+    // Register MCP servers
     let servers = ServerRegistry::new();
     for server_config in &config.servers {
-        let process_config = ProcessConfig {
-            command: server_config.command.clone(),
-            args: server_config.args.clone(),
-            env: server_config.env.clone(),
-        };
-        match servers
-            .register(server_config.id.clone(), process_config)
-            .await
-        {
-            Ok(_) => tracing::info!(server_id = %server_config.id, "Registered MCP server"),
-            Err(e) => {
-                tracing::error!(server_id = %server_config.id, error = %e, "Failed to register")
+        let runtime_type = &server_config.runtime.r#type;
+
+        // Resolve secret references in environment variables
+        let resolved_env = resolve_env_secrets(&server_config.env, &secrets).await;
+
+        if runtime_type == "process" {
+            let process_config = ProcessConfig {
+                command: server_config.command.clone(),
+                args: server_config.args.clone(),
+                env: resolved_env,
+            };
+            match servers
+                .register(server_config.id.clone(), process_config)
+                .await
+            {
+                Ok(_) => tracing::info!(
+                    server_id = %server_config.id,
+                    runtime = %runtime_type,
+                    "Registered MCP server"
+                ),
+                Err(e) => {
+                    tracing::error!(server_id = %server_config.id, error = %e, "Failed to register")
+                }
             }
+        } else if runtime_type == "container" {
+            tracing::info!(
+                server_id = %server_config.id,
+                image = %server_config.runtime.image.as_deref().unwrap_or(""),
+                "Container runtime server configured (started on demand)"
+            );
+        } else if runtime_type == "remote" {
+            tracing::info!(
+                server_id = %server_config.id,
+                url = %server_config.runtime.url.as_deref().unwrap_or(""),
+                "Remote runtime server configured"
+            );
         }
     }
 
@@ -161,6 +295,13 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!(directory = %dir, "Workflow directory configured (loading not yet implemented)");
     }
 
+    // Initialize inspection engine
+    let inspection = InspectionEngine::from_config(&config.inspection);
+    if inspection.is_enabled() {
+        let policy_count = inspection.policies().len();
+        tracing::info!(policies = policy_count, "MCP Call Inspection enabled");
+    }
+
     let state = Arc::new(AppState {
         sessions: SessionManager::new(),
         api_keys,
@@ -172,6 +313,8 @@ async fn main() -> anyhow::Result<()> {
         idempotency: IdempotencyStore::default(),
         audit: AuditLogger::new(),
         workflows,
+        inspection,
+        secrets,
     });
 
     // Public routes

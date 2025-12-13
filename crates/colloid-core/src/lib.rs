@@ -2,6 +2,7 @@
 
 pub mod error;
 pub mod filter;
+pub mod inspection;
 pub mod protocol;
 pub mod router;
 pub mod session;
@@ -13,6 +14,10 @@ pub use error::{CoreError, Result};
 pub use filter::{
     FilterAction, FilterContext, FilterPipeline, PolicyAction, PolicyFilter, PolicyRule,
     RedactionFilter, RequestFilter, ResponseFilter,
+};
+pub use inspection::{
+    InspectionConfig, InspectionContext, InspectionEngine, InspectionEngineBuilder,
+    InspectionMetrics, InspectionPolicy, InspectionResult,
 };
 pub use protocol::*;
 pub use router::ToolRouter;

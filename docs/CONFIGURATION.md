@@ -394,52 +394,46 @@ validation:
 
 ### Secrets Management
 
+Colloid provides AES-256-GCM encryption at rest for sensitive data with multiple storage providers.
+
 ```yaml
 secrets:
-  # File-based secrets (encrypted at rest)
-  file:
-    enabled: true
-    path: /etc/colloid/secrets.yaml
-    encryption_key: "${SECRETS_ENCRYPTION_KEY}"
-  
-  # HashiCorp Vault
-  vault:
-    enabled: true
-    address: "https://vault.example.com"
-    mount: "secret"
-    token: "${VAULT_TOKEN}"
-    # Or use Kubernetes auth
-    kubernetes_auth:
-      role: "colloid"
-      mount: "kubernetes"
-  
-  # AWS Secrets Manager
-  aws:
-    enabled: true
-    region: "us-east-1"
-    prefix: "colloid/"
-  
-  # Environment variables
-  env:
-    enabled: true
-    prefix: "MCP_SECRET_"
+  # Enable secrets management
+  enabled: true
+
+  # Encryption key (64 hex characters = 32 bytes for AES-256)
+  # Generate with: openssl rand -hex 32
+  encryption_key_env: "COLLOID_ENCRYPTION_KEY"  # Read from environment variable
+  # Or specify directly (not recommended for production):
+  # encryption_key: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+  # Provider type: "memory", "file", or "vault"
+  provider: "memory"
+
+  # File provider settings
+  file_path: "secrets.json"
+
+  # HashiCorp Vault provider settings
+  vault_addr: "http://127.0.0.1:8200"  # Or use VAULT_ADDR env var
+  vault_token: "hvs.xxx"               # Or use VAULT_TOKEN env var
+  vault_mount: "secret"
 ```
 
-#### Using Secrets in Server Config
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `enabled` | boolean | `false` | Enable secrets management |
+| `encryption_key` | string | - | 64 hex char encryption key |
+| `encryption_key_env` | string | - | Env var containing encryption key |
+| `provider` | string | `"memory"` | Storage provider: memory, file, vault |
+| `file_path` | string | `"secrets.json"` | Path for file provider |
+| `vault_addr` | string | - | Vault server address |
+| `vault_token` | string | - | Vault authentication token |
+| `vault_mount` | string | `"secret"` | Vault mount path |
 
-```yaml
-servers:
-  - id: github
-    command: npx
-    args: ["-y", "@modelcontextprotocol/server-github"]
-    env:
-      # Reference secret by path
-      GITHUB_TOKEN: "secret://vault/github-token"
-      # Or from file
-      API_KEY: "secret://file/api-keys/github"
-      # Or from AWS
-      DB_PASSWORD: "secret://aws/database/password"
-```
+**Providers:**
+- **memory**: In-memory storage (lost on restart, good for development)
+- **file**: JSON file with encrypted values
+- **vault**: HashiCorp Vault KV v2 secrets engine
 
 ### Request/Response Filters
 

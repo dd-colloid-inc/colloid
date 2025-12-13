@@ -21,7 +21,7 @@ Quick navigation for all Colloid documentation.
 | [docs/WORKFLOWS.md](docs/WORKFLOWS.md) | Workflow engine and orchestration |
 | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) | Metrics, tracing, and logging |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker, Kubernetes deployment |
-| [docs/COMPARISON.md](docs/COMPARISON.md) | Comparison with Obot, ToolHive |
+| [docs/INSPECTION.md](docs/INSPECTION.md) | MCP call inspection, policy enforcement, audit |
 
 ## Architecture Overview
 
@@ -93,6 +93,7 @@ Development workflows:
 - [API Key Requirements](README.md#api-key-requirements)
 - [Security Headers](README.md#security-headers)
 - [SSRF Protection](README.md#ssrf-protection)
+- [MCP Call Inspection](docs/INSPECTION.md)
 - [Threat Model](ARCHITECTURE.md#threat-model)
 
 ### Operations

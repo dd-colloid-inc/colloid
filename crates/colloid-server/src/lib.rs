@@ -17,4 +17,6 @@ pub use resilience::{
 pub use runtime::{
     ContainerConfig, ContainerRuntime, ProcessConfig, ProcessRuntime, RemoteConfig, RemoteRuntime,
 };
-pub use secrets::{AwsSecretsProvider, MemoryProvider, SecretProvider, VaultProvider};
+pub use secrets::{
+    EnvProvider, FileProvider, MemoryProvider, SecretProvider, SecretStore, VaultProvider, KEY_SIZE,
+};

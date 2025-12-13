@@ -122,3 +122,104 @@ servers:
 #             message: "Found issues: ${steps.step1.result}"
 #           depends_on:
 #             - step1
+
+# MCP Call Inspection (optional)
+# Enables real-time inspection, policy enforcement, and audit logging for all MCP calls.
+# inspection:
+#   enabled: true
+#   log_level: info
+#   log_all_requests: false
+#
+#   policies:
+#     # Block dangerous system tools
+#     - name: block-system-tools
+#       description: "Block dangerous system-level tools"
+#       priority: 100
+#       bypass_roles:
+#         - admin
+#       match:
+#         tools:
+#           - "system:*"
+#           - "shell:*"
+#           - "*:execute"
+#       actions:
+#         - type: block
+#           message: "System tools are not allowed"
+#
+#     # Rate limit per user
+#     - name: rate-limit-tools
+#       description: "Rate limit tool calls per user"
+#       match:
+#         methods:
+#           - "tools/call"
+#       actions:
+#         - type: rate_limit
+#           max_requests: 100
+#           window: 60s
+#           key_type: user
+#
+#     # Redact sensitive data
+#     - name: redact-secrets
+#       description: "Redact sensitive fields from requests"
+#       match:
+#         all: true
+#       actions:
+#         - type: redact
+#           fields:
+#             - password
+#             - secret
+#             - api_key
+#             - token
+#           patterns:
+#             # Redact credit card numbers
+#             - '\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b'
+#             # Redact SSN
+#             - '\b\d{3}-\d{2}-\d{4}\b'
+#
+#     # Alert on sensitive operations
+#     - name: alert-sensitive-ops
+#       description: "Alert on sensitive operations"
+#       match:
+#         tools:
+#           - "*:delete*"
+#           - "*:remove*"
+#         not_roles:
+#           - admin
+#       actions:
+#         - type: alert
+#           severity: high
+#           message: "Sensitive operation attempted by {{subject}}"
+#           webhook_url: "https://alerts.example.com/webhook"
+#
+#     # Log all admin actions
+#     - name: audit-admin
+#       description: "Log all admin actions"
+#       match:
+#         roles:
+#           - admin
+#       actions:
+#         - type: log
+#           level: info
+#           message: "Admin action"
+#           log_request: true
+
+# Secrets Management (optional)
+# Provides AES-256-GCM encryption at rest for sensitive data.
+# secrets:
+#   enabled: true
+#   # Encryption key (64 hex characters = 32 bytes for AES-256)
+#   # Generate with: openssl rand -hex 32
+#   encryption_key_env: "COLLOID_ENCRYPTION_KEY"  # Read from env var
+#   # Or specify directly (not recommended for production):
+#   # encryption_key: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#
+#   # Provider type: "memory", "file", or "vault"
+#   provider: "memory"
+#
+#   # File provider settings
+#   # file_path: "secrets.json"
+#
+#   # Vault provider settings
+#   # vault_addr: "http://127.0.0.1:8200"  # Or use VAULT_ADDR env var
+#   # vault_token: "hvs.xxx"               # Or use VAULT_TOKEN env var
+#   # vault_mount: "secret"

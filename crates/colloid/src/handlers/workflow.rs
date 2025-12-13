@@ -126,7 +126,7 @@ pub fn handle_workflows_list(
         .and_then(|p| serde_json::from_value(p.clone()).ok())
         .unwrap_or_default();
 
-    // TODO: Implement pagination using _params.cursor when needed
+    // Note: Pagination support reserved for future use via _params.cursor
 
     let workflow_list: Vec<WorkflowInfo> = workflows
         .list()

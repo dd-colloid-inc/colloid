@@ -10,8 +10,8 @@ use colloid_admin::{
     Identity, RateLimiterMetrics, RequestMetrics,
 };
 use colloid_core::{
-    error_codes, CallToolParams, JsonRpcError, JsonRpcRequest, JsonRpcResponse, ListToolsResult,
-    Tool,
+    error_codes, CallToolParams, InspectionContext, InspectionResult, JsonRpcError, JsonRpcRequest,
+    JsonRpcResponse, ListToolsResult, Tool,
 };
 use std::sync::Arc;
 
@@ -63,6 +63,67 @@ pub async fn mcp_handler(
         );
         metrics.record_failure(error_codes::RATE_LIMITED, "Rate limit exceeded");
         return Ok(Json(response));
+    }
+
+    // MCP Call Inspection - inspect the request before processing
+    let mut request = request;
+    let request_id = uuid::Uuid::new_v4().to_string();
+    // Note: HTTP requests don't have persistent sessions, using request_id as context
+    let inspection_ctx = InspectionContext::new(
+        request_id.clone(),
+        identity.subject.clone(),
+        request_id, // Per-request context for stateless HTTP
+    )
+    .with_roles(identity.roles.clone());
+
+    // Extract tool name if this is a tools/call request
+    let inspection_ctx = if request.method == "tools/call" {
+        if let Some(ref params) = request.params {
+            if let Some(tool_name) = params.get("name").and_then(|v| v.as_str()) {
+                inspection_ctx.with_tool(tool_name.to_string())
+            } else {
+                inspection_ctx
+            }
+        } else {
+            inspection_ctx
+        }
+    } else {
+        inspection_ctx
+    };
+
+    match state
+        .inspection
+        .inspect_request(&inspection_ctx, &mut request)
+        .await
+    {
+        Ok(InspectionResult::Block(error)) => {
+            tracing::warn!(
+                subject = %identity.subject,
+                method = %request.method,
+                "Request blocked by inspection policy"
+            );
+            let response = JsonRpcResponse::error(request.id.clone(), error);
+            inc_requests_error();
+            metrics.record_failure(
+                response.error.as_ref().map(|e| e.code).unwrap_or(-1),
+                "Blocked by policy",
+            );
+            return Ok(Json(response));
+        }
+        Ok(InspectionResult::Modified) => {
+            tracing::debug!(
+                subject = %identity.subject,
+                method = %request.method,
+                "Request modified by inspection policy"
+            );
+        }
+        Ok(InspectionResult::Continue) => {
+            // Request passed inspection
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "Inspection error");
+            // On inspection error, continue with request (fail-open)
+        }
     }
 
     let response = match request.method.as_str() {
