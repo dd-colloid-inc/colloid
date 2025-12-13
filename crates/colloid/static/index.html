@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Colloid Gateway</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+        header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+        h1 { font-size: 1.5rem; color: #38bdf8; }
+        .status { display: flex; align-items: center; gap: 0.5rem; }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; }
+        .status-dot.error { background: #ef4444; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; }
+        .card { background: #1e293b; border-radius: 0.75rem; padding: 1.5rem; }
+        .card h2 { font-size: 0.875rem; color: #94a3b8; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .metric { font-size: 2.5rem; font-weight: 700; color: #f8fafc; }
+        .metric-label { font-size: 0.875rem; color: #64748b; margin-top: 0.25rem; }
+        .server-list { list-style: none; }
+        .server-item { display: flex; justify-content: space-between; padding: 0.75rem 0; border-bottom: 1px solid #334155; }
+        .server-item:last-child { border-bottom: none; }
+        .server-name { font-weight: 500; }
+        .server-status { font-size: 0.75rem; padding: 0.25rem 0.5rem; border-radius: 9999px; }
+        .server-status.healthy { background: #166534; color: #86efac; }
+        .server-status.unhealthy { background: #991b1b; color: #fca5a5; }
+        .endpoints { font-family: monospace; font-size: 0.875rem; }
+        .endpoint { padding: 0.5rem 0; border-bottom: 1px solid #334155; }
+        .endpoint:last-child { border-bottom: none; }
+        .endpoint-method { color: #38bdf8; margin-right: 0.5rem; }
+        footer { margin-top: 2rem; text-align: center; color: #64748b; font-size: 0.875rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>⚗️ Colloid Gateway</h1>
+            <div class="status">
+                <span class="status-dot" id="health-dot"></span>
+                <span id="health-text">Checking...</span>
+            </div>
+        </header>
+
+        <div class="grid">
+            <div class="card">
+                <h2>Gateway Status</h2>
+                <div class="metric" id="uptime">--</div>
+                <div class="metric-label">Uptime</div>
+            </div>
+
+            <div class="card">
+                <h2>MCP Servers</h2>
+                <ul class="server-list" id="servers">
+                    <li class="server-item">Loading...</li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <h2>API Endpoints</h2>
+                <div class="endpoints">
+                    <div class="endpoint"><span class="endpoint-method">POST</span>/mcp</div>
+                    <div class="endpoint"><span class="endpoint-method">GET</span>/mcp/sse</div>
+                    <div class="endpoint"><span class="endpoint-method">GET</span>/health</div>
+                    <div class="endpoint"><span class="endpoint-method">GET</span>/servers</div>
+                    <div class="endpoint"><span class="endpoint-method">GET</span>/config/{client}</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Version</h2>
+                <div class="metric" id="version">0.4.0</div>
+                <div class="metric-label">Colloid</div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Colloid - Enterprise MCP Gateway</p>
+        </footer>
+    </div>
+
+    <script>
+        async function checkHealth() {
+            try {
+                const res = await fetch('/health');
+                const data = await res.json();
+                document.getElementById('health-dot').className = 'status-dot';
+                document.getElementById('health-text').textContent = 'Healthy';
+                if (data.uptime) {
+                    document.getElementById('uptime').textContent = formatUptime(data.uptime);
+                }
+            } catch (e) {
+                document.getElementById('health-dot').className = 'status-dot error';
+                document.getElementById('health-text').textContent = 'Unhealthy';
+            }
+        }
+
+        async function loadServers() {
+            try {
+                const res = await fetch('/servers');
+                const data = await res.json();
+                const list = document.getElementById('servers');
+                if (data.servers && data.servers.length > 0) {
+                    list.innerHTML = data.servers.map(s => `
+                        <li class="server-item">
+                            <span class="server-name">${s.id}</span>
+                            <span class="server-status ${s.status === 'running' ? 'healthy' : 'unhealthy'}">${s.status}</span>
+                        </li>
+                    `).join('');
+                } else {
+                    list.innerHTML = '<li class="server-item">No servers configured</li>';
+                }
+            } catch (e) {
+                document.getElementById('servers').innerHTML = '<li class="server-item">Failed to load</li>';
+            }
+        }
+
+        function formatUptime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            if (h > 0) return `${h}h ${m}m`;
+            if (m > 0) return `${m}m ${s}s`;
+            return `${s}s`;
+        }
+
+        checkHealth();
+        loadServers();
+        setInterval(checkHealth, 5000);
+        setInterval(loadServers, 10000);
+    </script>
+</body>
+</html>

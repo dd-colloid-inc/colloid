@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+  config.yaml: |
+    server:
+      host: {{ .Values.config.server.host | quote }}
+      port: {{ .Values.config.server.port }}
+    auth:
+      api_keys:
+        {{- toYaml .Values.config.auth.api_keys | nindent 8 }}
+    rate_limit:
+      requests_per_minute: {{ .Values.config.rate_limit.requests_per_minute }}
+      burst: {{ .Values.config.rate_limit.burst }}
+    servers:
+      {{- toYaml .Values.config.servers | nindent 6 }}

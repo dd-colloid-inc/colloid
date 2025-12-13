@@ -1,0 +1,12 @@
+apiVersion: v2
+name: colloid
+description: Enterprise MCP Gateway
+type: application
+version: 0.1.0
+appVersion: "0.3.0"
+keywords:
+  - mcp
+  - gateway
+  - ai
+maintainers:
+  - name: Colloid Team

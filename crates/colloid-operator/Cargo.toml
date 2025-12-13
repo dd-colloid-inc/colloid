@@ -1,0 +1,36 @@
+[package]
+name = "colloid-operator"
+version = "0.1.0"
+edition = "2021"
+description = "Kubernetes operator for Colloid MCP Gateway"
+license = "MIT"
+
+[dependencies]
+# Kubernetes
+kube = { version = "0.87", features = ["runtime", "derive"] }
+k8s-openapi = { version = "0.20", features = ["v1_28"] }
+
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+futures = "0.3"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+# Error handling
+thiserror = "1"
+anyhow = "1"
+
+# Logging
+tracing = "0.1"
+
+# Schema generation
+schemars = "0.8"
+
+# Time
+chrono = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+tokio-test = "0.4"

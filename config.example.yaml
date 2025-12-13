@@ -1,0 +1,34 @@
+# Colloid Configuration Example
+
+server:
+  host: "0.0.0.0"
+  port: 3000
+
+auth:
+  api_keys:
+    - key: "your-api-key-here"
+      subject: "user@example.com"
+      roles:
+        - admin
+
+rate_limit:
+  requests_per_minute: 60
+  burst: 10
+
+servers:
+  # Example: GitHub MCP Server
+  # - id: github
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-github"
+  #   env:
+  #     GITHUB_TOKEN: "${GITHUB_TOKEN}"
+
+  # Example: Filesystem MCP Server
+  # - id: filesystem
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-filesystem"
+  #     - "/workspace"

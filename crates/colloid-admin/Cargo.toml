@@ -1,0 +1,32 @@
+[package]
+name = "colloid-admin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Auth, RBAC, and audit for Colloid"
+
+[dependencies]
+colloid-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
+opentelemetry-otlp.workspace = true
+tracing-opentelemetry.workspace = true
+dashmap.workspace = true
+jsonwebtoken.workspace = true
+chrono.workspace = true
+openidconnect.workspace = true
+url.workspace = true
+base64.workspace = true
+sha2.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "macros"] }

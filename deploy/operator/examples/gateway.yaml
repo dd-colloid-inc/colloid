@@ -1,0 +1,38 @@
+apiVersion: colloid.dev/v1alpha1
+kind: ColloidGateway
+metadata:
+  name: my-gateway
+  namespace: default
+spec:
+  replicas: 2
+  image: colloid:0.4.0
+  port: 3000
+
+  auth:
+    apiKeys:
+      - secretRef: colloid-api-key
+        subject: admin@example.com
+        roles:
+          - admin
+
+  rateLimit:
+    requestsPerMinute: 100
+    burst: 20
+
+  servers:
+    - id: github
+      image: ghcr.io/modelcontextprotocol/server-github:latest
+      env:
+        - name: GITHUB_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: github-credentials
+              key: token
+
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi

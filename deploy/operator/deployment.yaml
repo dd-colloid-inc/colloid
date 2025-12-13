@@ -1,0 +1,57 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colloid-system
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colloid-operator
+  namespace: colloid-system
+  labels:
+    app: colloid-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: colloid-operator
+  template:
+    metadata:
+      labels:
+        app: colloid-operator
+    spec:
+      serviceAccountName: colloid-operator
+      containers:
+        - name: operator
+          image: colloid-operator:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - --leader-elect
+          env:
+            - name: WATCH_NAMESPACE
+              value: ""
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: OPERATOR_NAME
+              value: "colloid-operator"
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8081
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8081
+            initialDelaySeconds: 5
+            periodSeconds: 10

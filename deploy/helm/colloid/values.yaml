@@ -1,0 +1,49 @@
+replicaCount: 1
+
+image:
+  repository: colloid
+  tag: "0.3.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 3000
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+config:
+  server:
+    host: "0.0.0.0"
+    port: 3000
+  auth:
+    api_keys: []
+  rate_limit:
+    requests_per_minute: 60
+    burst: 10
+  servers: []
+
+# OpenTelemetry
+telemetry:
+  enabled: false
+  otlpEndpoint: ""
+
+# Health probes
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 5

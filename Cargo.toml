@@ -1,0 +1,81 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/colloid",
+    "crates/colloid-core",
+    "crates/colloid-server",
+    "crates/colloid-admin",
+    "crates/colloid-operator",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/your-org/colloid"
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full", "signal"] }
+tokio-stream = "0.1"
+async-trait = "0.1"
+
+# HTTP server
+axum = { version = "0.7", features = ["tokio"] }
+tower = "0.4"
+tower-http = { version = "0.5", features = ["trace", "cors"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+# Error handling
+thiserror = "1"
+anyhow = "1"
+
+# Concurrency
+dashmap = "6"
+uuid = { version = "1", features = ["v4"] }
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Logging/tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# OpenTelemetry
+opentelemetry = "0.27"
+opentelemetry_sdk = { version = "0.27", features = ["rt-tokio"] }
+opentelemetry-otlp = { version = "0.27", features = ["tonic"] }
+tracing-opentelemetry = "0.28"
+
+# Container runtime
+bollard = "0.18"
+
+# HTTP client
+reqwest = { version = "0.12", features = ["json"] }
+
+# JWT authentication
+jsonwebtoken = "9"
+chrono = { version = "0.4", features = ["serde"] }
+
+# OAuth 2.1 / OpenID Connect
+openidconnect = "3"
+url = "2"
+base64 = "0.22"
+sha2 = "0.10"
+rand = "0.8"
+
+# Kubernetes
+kube = { version = "0.87", features = ["runtime", "derive"] }
+k8s-openapi = { version = "0.20", features = ["v1_28"] }
+schemars = "0.8"
+futures = "0.3"
+
+# Internal crates
+colloid-core = { path = "crates/colloid-core" }
+colloid-server = { path = "crates/colloid-server" }
+colloid-admin = { path = "crates/colloid-admin" }
+colloid-operator = { path = "crates/colloid-operator" }

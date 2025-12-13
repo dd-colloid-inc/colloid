@@ -1,0 +1,24 @@
+{
+  "project": {
+    "name": "colloid",
+    "description": "Colloid - Evenly distributed MCP gateway for enterprise use",
+    "language": "rust",
+    "structure": {
+      "type": "workspace",
+      "crates": [
+        "colloid",
+        "colloid-core",
+        "colloid-server",
+        "colloid-admin"
+      ]
+    }
+  },
+  "skills": {
+    "enabled": true,
+    "path": ".claude/skills"
+  },
+  "commands": {
+    "enabled": true,
+    "path": ".claude/commands"
+  }
+}

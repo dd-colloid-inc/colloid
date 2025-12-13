@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:github.com)",
+      "WebSearch",
+      "Bash(tree:*)",
+      "Bash(cargo build:*)",
+      "Bash(cargo check:*)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo test:*)",
+      "Bash(cargo tree:*)",
+      "Bash(xargs ls:*)",
+      "Bash(cargo fmt:*)",
+      "Bash(cargo doc:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
