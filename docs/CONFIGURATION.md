@@ -407,7 +407,7 @@ secrets:
   # Or specify directly (not recommended for production):
   # encryption_key: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
-  # Provider type: "memory", "file", or "vault"
+  # Provider type: "memory", "file", "env", or "vault"
   provider: "memory"
 
   # File provider settings
@@ -424,7 +424,7 @@ secrets:
 | `enabled` | boolean | `false` | Enable secrets management |
 | `encryption_key` | string | - | 64 hex char encryption key |
 | `encryption_key_env` | string | - | Env var containing encryption key |
-| `provider` | string | `"memory"` | Storage provider: memory, file, vault |
+| `provider` | string | `"memory"` | Storage provider: memory, file, env, vault |
 | `file_path` | string | `"secrets.json"` | Path for file provider |
 | `vault_addr` | string | - | Vault server address |
 | `vault_token` | string | - | Vault authentication token |
@@ -433,7 +433,30 @@ secrets:
 **Providers:**
 - **memory**: In-memory storage (lost on restart, good for development)
 - **file**: JSON file with encrypted values
+- **env**: Environment variables (ideal for Kubernetes secrets)
 - **vault**: HashiCorp Vault KV v2 secrets engine
+
+#### Secret References in Server Environment
+
+You can reference secrets in server environment variables using the `${secret:path}` syntax:
+
+```yaml
+servers:
+  - id: github
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-github"]
+    env:
+      # Reference a secret - resolved at server registration
+      GITHUB_TOKEN: "${secret:github/token}"
+      # Multiple secrets in one value
+      CONNECTION_STRING: "host=db user=${secret:db/user} password=${secret:db/password}"
+      # Regular env var (no secret reference)
+      LOG_LEVEL: "info"
+```
+
+For the `env` provider, secrets are read from environment variables with `COLLOID_SECRET_` prefix:
+- `${secret:github/token}` → reads `COLLOID_SECRET_GITHUB_TOKEN`
+- `${secret:db/password}` → reads `COLLOID_SECRET_DB_PASSWORD`
 
 ### Request/Response Filters
 

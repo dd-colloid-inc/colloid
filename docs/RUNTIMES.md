@@ -210,41 +210,48 @@ Inject secrets securely into containers without exposing them in config files.
 
 #### Secret References
 
+Use the `${secret:path}` syntax to reference secrets in environment variables:
+
 ```yaml
 servers:
   - id: github-isolated
     runtime:
       type: container
       image: "ghcr.io/modelcontextprotocol/server-github:latest"
-    
-    # Reference secrets instead of hardcoding
-    env_from_secrets:
-      GITHUB_TOKEN: "vault/github/token"
-      API_KEY: "aws/colloid/api-key"
-      DB_PASSWORD: "file/database/password"
+
+    # Reference secrets using ${secret:path} syntax
+    env:
+      GITHUB_TOKEN: "${secret:github/token}"
+      API_KEY: "${secret:api/key}"
+      DB_PASSWORD: "${secret:database/password}"
 ```
+
+Secrets are resolved at server registration time based on the configured provider.
 
 #### Secret Providers
 
 ```yaml
 secrets:
-  providers:
-    # HashiCorp Vault
-    vault:
-      address: "https://vault.example.com"
-      auth:
-        method: kubernetes  # or token, approle
-        role: "colloid"
-    
-    # AWS Secrets Manager
-    aws:
-      region: "us-east-1"
-    
-    # File-based (encrypted)
-    file:
-      path: "/etc/colloid/secrets"
-      encryption_key: "${SECRETS_KEY}"
+  enabled: true
+  encryption_key_env: "COLLOID_ENCRYPTION_KEY"
+
+  # Provider type: memory, file, env, vault
+  provider: "env"  # Recommended for Kubernetes
+
+  # File provider settings
+  # file_path: "secrets.json"
+
+  # Vault provider settings
+  # vault_addr: "https://vault.example.com"
+  # vault_token: "hvs.xxx"  # Or use VAULT_TOKEN env var
+  # vault_mount: "secret"
 ```
+
+**Available Providers:**
+- **env**: Environment variables with `COLLOID_SECRET_` prefix (ideal for Kubernetes)
+- **file**: JSON file with encrypted values
+- **vault**: HashiCorp Vault KV v2 secrets engine
+- **memory**: In-memory (development only)
 
 #### How It Works
 
@@ -253,13 +260,13 @@ secrets:
 │                    Secret Injection Flow                             │
 │                                                                      │
 │  1. Config references secret:                                        │
-│     env_from_secrets:                                                │
-│       GITHUB_TOKEN: "vault/github/token"                            │
+│     env:                                                             │
+│       GITHUB_TOKEN: "${secret:github/token}"                        │
 │                                                                      │
-│  2. Colloid resolves secret at container start:                     │
+│  2. Colloid resolves secret at server registration:                 │
 │     ┌─────────────┐                                                 │
-│     │   Colloid   │──── GET vault/github/token ────>│ Vault │       │
-│     │             │<─── "ghp_xxx..." ───────────────│       │       │
+│     │   Colloid   │──── GET secret ────────────>│ Provider │        │
+│     │             │<─── "ghp_xxx..." ───────────│ (env/file/vault)  │
 │     └─────────────┘                                                 │
 │                                                                      │
 │  3. Secret injected as environment variable:                        │
