@@ -1,21 +1,21 @@
 # Colloid vs Obot vs ToolHive
 
-Perbandingan Colloid dengan platform MCP lainnya.
+Comparison of Colloid with other MCP platforms.
 
 ## Overview
 
-| Aspek | Colloid | Obot | ToolHive |
-|-------|---------|------|----------|
-| **Bahasa** | Rust | Go | Go |
-| **Fokus** | Lightweight Gateway | Enterprise Platform | Security Platform |
-| **Lisensi** | Apache 2.0 | Apache 2.0 | Apache 2.0 |
+| Aspect | Colloid | Obot | ToolHive |
+|--------|---------|------|----------|
+| **Language** | Rust | Go | Go |
+| **Focus** | Lightweight Gateway | Enterprise Platform | Security Platform |
+| **License** | Apache 2.0 | Apache 2.0 | Apache 2.0 |
 
 ---
 
 ## MCP Management
 
-| Fitur | Colloid | Obot | ToolHive |
-|-------|:-------:|:----:|:--------:|
+| Feature | Colloid | Obot | ToolHive |
+|---------|:-------:|:----:|:--------:|
 | Tool Aggregation | ✅ | ✅ | ✅ |
 | Tool Namespacing | ✅ `server:tool` | - | - |
 | MCP Registry | - | ✅ | ✅ |
@@ -28,8 +28,8 @@ Perbandingan Colloid dengan platform MCP lainnya.
 
 ## Security
 
-| Fitur | Colloid | Obot | ToolHive |
-|-------|:-------:|:----:|:--------:|
+| Feature | Colloid | Obot | ToolHive |
+|---------|:-------:|:----:|:--------:|
 | API Key Auth | ✅ | ✅ | ✅ |
 | OAuth 2.1 / OIDC | ✅ | ✅ | ✅ |
 | RBAC | ✅ | ✅ | ✅ |
@@ -44,8 +44,8 @@ Perbandingan Colloid dengan platform MCP lainnya.
 
 ## Resilience
 
-| Fitur | Colloid | Obot | ToolHive |
-|-------|:-------:|:----:|:--------:|
+| Feature | Colloid | Obot | ToolHive |
+|---------|:-------:|:----:|:--------:|
 | Circuit Breaker | ✅ | - | - |
 | Retry + Backoff | ✅ | - | - |
 | Timeout Handling | ✅ | - | - |
@@ -55,8 +55,8 @@ Perbandingan Colloid dengan platform MCP lainnya.
 
 ## Observability
 
-| Fitur | Colloid | Obot | ToolHive |
-|-------|:-------:|:----:|:--------:|
+| Feature | Colloid | Obot | ToolHive |
+|---------|:-------:|:----:|:--------:|
 | OpenTelemetry | ✅ | - | ✅ |
 | Prometheus | ✅ | - | ✅ |
 | Structured Logging | ✅ | ✅ | ✅ |
@@ -65,8 +65,8 @@ Perbandingan Colloid dengan platform MCP lainnya.
 
 ## Deployment
 
-| Fitur | Colloid | Obot | ToolHive |
-|-------|:-------:|:----:|:--------:|
+| Feature | Colloid | Obot | ToolHive |
+|---------|:-------:|:----:|:--------:|
 | Docker | ✅ | ✅ | ✅ |
 | Kubernetes | ✅ | ✅ | ✅ |
 | K8s Operator | ✅ | - | ✅ |
@@ -85,32 +85,32 @@ Perbandingan Colloid dengan platform MCP lainnya.
 
 ---
 
-## Kapan Menggunakan
+## When to Use
 
 ### Colloid
 
-- Gateway MCP ringan dengan performa tinggi
-- Butuh resilience patterns (circuit breaker, retry)
-- Horizontal scaling tanpa koordinasi
+- Lightweight MCP gateway with high performance
+- Need resilience patterns (circuit breaker, retry)
+- Horizontal scaling without coordination
 - Rust ecosystem
 
 ### Obot
 
-- Enterprise platform lengkap
-- Butuh MCP Registry dengan role-based discovery
-- Multi-tenant dengan user management
-- MCP call inspection untuk governance
+- Full enterprise platform
+- Need MCP Registry with role-based discovery
+- Multi-tenant with user management
+- MCP call inspection for governance
 
 ### ToolHive
 
 - Security-first approach
-- Butuh provenance verification dan signing
+- Need provenance verification and signing
 - Multi-runtime (Docker + Podman)
-- Desktop portal untuk end-users
+- Desktop portal for end-users
 
 ---
 
-## Referensi
+## References
 
 - [Obot GitHub](https://github.com/obot-platform/obot)
 - [ToolHive GitHub](https://github.com/stacklok/toolhive)
