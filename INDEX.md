@@ -21,6 +21,7 @@ Quick navigation for all Colloid documentation.
 | [docs/WORKFLOWS.md](docs/WORKFLOWS.md) | Workflow engine and orchestration |
 | [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) | Metrics, tracing, and logging |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker, Kubernetes deployment |
+| [docs/COMPARISON.md](docs/COMPARISON.md) | Comparison with Obot, ToolHive |
 
 ## Architecture Overview
 

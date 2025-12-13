@@ -12,7 +12,9 @@
       "Bash(xargs ls:*)",
       "Bash(cargo fmt:*)",
       "Bash(cargo doc:*)",
-      "Bash(find:*)"
+      "Bash(find:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)"
     ],
     "deny": [],
     "ask": []
