@@ -9,7 +9,7 @@ Production deployment documentation for Colloid MCP Gateway.
 | [Binary](#binary) | Simple | None | Single | Development |
 | [Docker](#docker) | Simple | Container | Single | Small production |
 | [Docker Compose](#docker-compose) | Medium | Container | Single | Medium production |
-| [Kubernetes](#kubernetes) | Complex | Pod | Horizontal | Enterprise |
+| [Kubernetes](#kubernetes) | Complex | Pod | Horizontal | |
 
 ---
 

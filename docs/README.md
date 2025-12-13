@@ -1,6 +1,6 @@
 # Colloid Documentation
 
-Comprehensive documentation for Colloid - Enterprise MCP Gateway.
+Comprehensive documentation for Colloid - MCP Gateway.
 
 ## Table of Contents
 

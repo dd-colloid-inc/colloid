@@ -8,7 +8,7 @@
 
 > *Evenly distributed MCP gateway*
 
-An enterprise-grade API gateway for the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), written in Rust.
+An API gateway for the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), written in Rust.
 
 ## What is Colloid?
 
@@ -29,7 +29,7 @@ Colloid sits between your LLM applications and MCP servers, providing centralize
 ## Features
 
 - **Tool Aggregation** - Combine tools from multiple servers with namespacing (`github:create_issue`)
-- **Enterprise Security** - API Keys, RBAC, rate limiting, audit logging, SSRF protection
+- **Security** - API Keys, RBAC, rate limiting, audit logging, SSRF protection
 - **Resilience** - Circuit breakers, retries, timeouts, idempotency
 - **Observability** - OpenTelemetry tracing, structured logging, health checks
 - **Workflows** - Chain multiple tool calls into automated workflows

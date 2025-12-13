@@ -542,7 +542,7 @@ impl DPoPValidator {
 
 ## OpenID Connect (OIDC)
 
-Full OIDC support for enterprise identity providers.
+Full OIDC support for identity providers.
 
 ### Configuration
 
@@ -598,7 +598,7 @@ auth:
 | JWT | User authentication | High | Medium |
 | OAuth 2.1 + PKCE | Web/mobile apps | High | Medium |
 | OAuth 2.1 + DPoP | High-security apps | Very High | Complex |
-| OIDC | Enterprise SSO | High | Medium |
+| OIDC | SSO | High | Medium |
 
 ### Decision Matrix
 
@@ -616,7 +616,7 @@ auth:
 │  ├── Server-side web → OAuth 2.1 (confidential client)              │
 │  └── High-security → OAuth 2.1 + DPoP                               │
 │                                                                      │
-│  Enterprise with existing IdP?                                       │
+│  with existing IdP?                                       │
 │  └── Yes → OIDC with your IdP                                       │
 │                                                                      │
 │  Simple JWT validation only?                                         │
