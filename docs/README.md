@@ -10,6 +10,7 @@ Comprehensive documentation for Colloid - MCP Gateway.
 | [Runtimes](RUNTIMES.md) | Process, Container, and Remote runtime types |
 | [Security](SECURITY.md) | Authentication, authorization, and security features |
 | [API Reference](API.md) | HTTP endpoints and MCP protocol methods |
+| [Examples](EXAMPLES.md) | Client examples (curl, Python sync/async) |
 | [Workflows](WORKFLOWS.md) | Workflow engine and orchestration |
 | [Observability](OBSERVABILITY.md) | Metrics, tracing, and logging |
 | [Deployment](DEPLOYMENT.md) | Docker, Kubernetes, and production deployment |
@@ -21,6 +22,7 @@ Comprehensive documentation for Colloid - MCP Gateway.
 - [Installation](../README.md#build)
 - [Quick Start](../README.md#quick-start)
 - [Basic Configuration](CONFIGURATION.md#basic-configuration)
+- [Client Examples](EXAMPLES.md)
 
 ### Core Concepts
 - [How Colloid Works](RUNTIMES.md#architecture)

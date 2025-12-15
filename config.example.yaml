@@ -31,8 +31,44 @@ rate_limit:
   burst: 10
 
 # MCP Servers to connect to
+# Colloid supports three runtime types:
+# 1. Process (default) - spawns local processes via stdio
+# 2. Container - runs in isolated Docker containers
+# 3. Remote - proxies to external HTTP MCP servers
 servers:
-  # Example: Telegram MCP Server
+
+  # ============================================================
+  # PROCESS RUNTIME EXAMPLES (default, no runtime block needed)
+  # ============================================================
+
+  # GitHub MCP Server (npx - auto downloads package)
+  - id: github
+    command: npx
+    args:
+      - "-y"
+      - "@modelcontextprotocol/server-github"
+    env:
+      GITHUB_TOKEN: "your-github-token"
+
+  # Filesystem MCP Server
+  # - id: filesystem
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-filesystem"
+  #     - "/workspace"
+
+  # Slack MCP Server
+  # - id: slack
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-slack"
+  #   env:
+  #     SLACK_BOT_TOKEN: "xoxb-your-token"
+  #     SLACK_TEAM_ID: "T12345678"
+
+  # Telegram MCP Server
   # Get API credentials from https://my.telegram.org/apps
   # - id: telegram
   #   command: npx
@@ -43,34 +79,14 @@ servers:
   #     TG_APP_ID: "your-telegram-app-id"
   #     TG_API_HASH: "your-telegram-api-hash"
 
-  # Example: GitHub MCP Server
-  # - id: github
-  #   command: npx
+  # Custom Python MCP Server (local script)
+  # - id: echo
+  #   command: python3
   #   args:
-  #     - "-y"
-  #     - "@modelcontextprotocol/server-github"
-  #   env:
-  #     GITHUB_TOKEN: "your-github-token"
+  #     - "-u"
+  #     - "tests/mcp-echo-server/server.py"
 
-  # Example: Filesystem MCP Server
-  # - id: filesystem
-  #   command: npx
-  #   args:
-  #     - "-y"
-  #     - "@modelcontextprotocol/server-filesystem"
-  #     - "/workspace"
-
-  # Example: Slack MCP Server
-  # - id: slack
-  #   command: npx
-  #   args:
-  #     - "-y"
-  #     - "@modelcontextprotocol/server-slack"
-  #   env:
-  #     SLACK_BOT_TOKEN: "xoxb-your-token"
-  #     SLACK_TEAM_ID: "T12345678"
-
-  # Example: Custom MCP Server
+  # Custom Binary MCP Server
   # - id: custom
   #   command: /path/to/your/mcp-server
   #   args:
@@ -79,30 +95,69 @@ servers:
   #   env:
   #     API_KEY: "your-api-key"
 
-  # Example: Remote MCP Server (HTTP proxy)
+  # ============================================================
+  # CONTAINER RUNTIME EXAMPLES (requires Docker)
+  # ============================================================
+
+  # GitHub MCP Server in Docker (isolated, secure)
+  # - id: github-isolated
+  #   runtime:
+  #     type: container
+  #     image: "ghcr.io/modelcontextprotocol/server-github:latest"
+  #     memory_limit: 268435456       # 256MB in bytes
+  #     cpu_limit: 0.5                # 50% of one CPU core
+  #     network_mode: bridge          # none | bridge | host
+  #     read_only: true               # Read-only root filesystem
+  #     cap_drop:
+  #       - ALL                       # Drop all Linux capabilities
+  #   env:
+  #     GITHUB_TOKEN: "your-github-token"
+
+  # Echo Server for Testing (local Docker image)
+  # Build first: docker build -t mcp-echo-server:latest tests/mcp-echo-server/
+  # - id: echo
+  #   runtime:
+  #     type: container
+  #     image: mcp-echo-server:latest
+  #     memory_limit: 134217728       # 128MB
+  #     cpu_limit: 0.25
+  #     network_mode: bridge
+  #     read_only: false              # Python needs temp files
+
+  # Maximum Security Container (no network, read-only)
+  # - id: secure-server
+  #   runtime:
+  #     type: container
+  #     image: "my-mcp-server:latest"
+  #     memory_limit: 134217728       # 128MB
+  #     cpu_limit: 0.25
+  #     network_mode: none            # No network access
+  #     read_only: true               # Read-only filesystem
+  #     seccomp_profile: strict       # Seccomp profile path
+  #     cap_drop:
+  #       - ALL
+
+  # ============================================================
+  # REMOTE RUNTIME EXAMPLES (HTTP proxy to external servers)
+  # ============================================================
+
+  # Remote MCP Server via HTTP
   # - id: remote-api
   #   runtime:
   #     type: remote
   #     url: "https://mcp.example.com"
   #     headers:
   #       Authorization: "Bearer ${REMOTE_TOKEN}"
-  #     timeout: 30s
+  #       X-Custom-Header: "custom-value"
+  #     timeout_secs: 30
 
-  # Example: Container MCP Server (Docker)
-  # - id: isolated-server
+  # Third-party Hosted MCP Server
+  # - id: hosted-service
   #   runtime:
-  #     type: container
-  #     image: "ghcr.io/modelcontextprotocol/server-github:latest"
-  #     security:
-  #       network_mode: none
-  #       read_only: true
-  #       cap_drop:
-  #         - ALL
-  #     resources:
-  #       memory: "256Mi"
-  #       cpu: "0.5"
-  #   env:
-  #     GITHUB_TOKEN: "${GITHUB_TOKEN}"
+  #     type: remote
+  #     url: "https://api.mcp-provider.com/v1"
+  #     headers:
+  #       X-API-Key: "your-api-key"
 
 # Workflow definitions (optional)
 # workflows:
