@@ -15,7 +15,9 @@
       "Bash(find:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(docker --version:*)"
+      "Bash(docker --version:*)",
+      "Bash(docker search:*)",
+      "Bash(docker build:*)"
     ],
     "deny": [],
     "ask": []

@@ -15,8 +15,8 @@ use colloid_admin::{
 };
 use colloid_core::{InputValidator, InspectionEngine, SessionManager, ToolRouter};
 use colloid_server::{
-    EnvProvider, FileProvider, MemoryProvider, ProcessConfig, SecretProvider, SecretStore,
-    ServerRegistry, VaultProvider,
+    ContainerConfig, EnvProvider, FileProvider, MemoryProvider, ProcessConfig, RemoteConfig,
+    SecretProvider, SecretStore, ServerRegistry, VaultProvider,
 };
 use regex::Regex;
 use tokio::net::TcpListener;
@@ -223,43 +223,118 @@ async fn main() -> anyhow::Result<()> {
 
     // Register MCP servers
     let servers = ServerRegistry::new();
+
+    // Check if any server uses container runtime
+    let needs_container_runtime = config
+        .servers
+        .iter()
+        .any(|s| s.runtime.r#type == "container");
+
+    if needs_container_runtime {
+        match servers.init_container_runtime().await {
+            Ok(_) => tracing::info!("Docker container runtime initialized"),
+            Err(e) => tracing::warn!(error = %e, "Failed to initialize container runtime"),
+        }
+    }
+
     for server_config in &config.servers {
         let runtime_type = &server_config.runtime.r#type;
 
         // Resolve secret references in environment variables
         let resolved_env = resolve_env_secrets(&server_config.env, &secrets).await;
 
-        if runtime_type == "process" {
-            let process_config = ProcessConfig {
-                command: server_config.command.clone(),
-                args: server_config.args.clone(),
-                env: resolved_env,
-            };
-            match servers
-                .register(server_config.id.clone(), process_config)
-                .await
-            {
-                Ok(_) => tracing::info!(
+        let result = match runtime_type.as_str() {
+            "process" => {
+                let process_config = ProcessConfig {
+                    command: server_config.command.clone(),
+                    args: server_config.args.clone(),
+                    env: resolved_env,
+                };
+                servers
+                    .register(server_config.id.clone(), process_config)
+                    .await
+            }
+            "container" => {
+                let image = server_config
+                    .runtime
+                    .image
+                    .clone()
+                    .unwrap_or_else(|| "".to_string());
+                if image.is_empty() {
+                    tracing::error!(
+                        server_id = %server_config.id,
+                        "Container runtime requires 'image' to be specified"
+                    );
+                    continue;
+                }
+                let container_config = ContainerConfig {
+                    image,
+                    env: resolved_env,
+                    memory_limit: server_config.runtime.memory_limit,
+                    cpu_limit: server_config.runtime.cpu_limit,
+                    network_mode: server_config.runtime.network_mode.clone(),
+                    read_only: server_config.runtime.read_only.unwrap_or(true),
+                    seccomp_profile: server_config.runtime.seccomp_profile.clone(),
+                    cap_drop: server_config
+                        .runtime
+                        .cap_drop
+                        .clone()
+                        .unwrap_or_else(|| vec!["ALL".to_string()]),
+                };
+                servers
+                    .register_container(server_config.id.clone(), container_config)
+                    .await
+            }
+            "remote" => {
+                let url = server_config
+                    .runtime
+                    .url
+                    .clone()
+                    .unwrap_or_else(|| "".to_string());
+                if url.is_empty() {
+                    tracing::error!(
+                        server_id = %server_config.id,
+                        "Remote runtime requires 'url' to be specified"
+                    );
+                    continue;
+                }
+                let remote_config = RemoteConfig {
+                    url,
+                    auth_header: server_config.runtime.auth_header.clone(),
+                    timeout_secs: server_config.runtime.timeout_secs.unwrap_or(30),
+                    allow_private_networks: server_config
+                        .runtime
+                        .allow_private_networks
+                        .unwrap_or(false),
+                };
+                servers
+                    .register_remote(server_config.id.clone(), remote_config)
+                    .await
+            }
+            _ => {
+                tracing::error!(
                     server_id = %server_config.id,
                     runtime = %runtime_type,
-                    "Registered MCP server"
-                ),
-                Err(e) => {
-                    tracing::error!(server_id = %server_config.id, error = %e, "Failed to register")
-                }
+                    "Unknown runtime type"
+                );
+                continue;
             }
-        } else if runtime_type == "container" {
-            tracing::info!(
+        };
+
+        match result {
+            Ok(_) => tracing::info!(
                 server_id = %server_config.id,
-                image = %server_config.runtime.image.as_deref().unwrap_or(""),
-                "Container runtime server configured (started on demand)"
-            );
-        } else if runtime_type == "remote" {
-            tracing::info!(
-                server_id = %server_config.id,
-                url = %server_config.runtime.url.as_deref().unwrap_or(""),
-                "Remote runtime server configured"
-            );
+                runtime = %runtime_type,
+                "Registered MCP server"
+            ),
+            Err(e) => {
+                tracing::error!(
+                    server_id = %server_config.id,
+                    runtime = %runtime_type,
+                    error = %e,
+                    "Failed to register MCP server"
+                )
+            }
         }
     }
 

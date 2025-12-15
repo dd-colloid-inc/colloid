@@ -185,23 +185,35 @@ servers:
     runtime:
       type: container
       image: "ghcr.io/modelcontextprotocol/server-github:latest"
-      
-      security:
-        network_mode: none        # none | bridge | host
-        read_only: true           # Read-only root filesystem
-        cap_drop:                 # Linux capabilities to drop
-          - ALL
-        cap_add: []               # Capabilities to add (use sparingly)
-        seccomp_profile: strict   # Seccomp profile
-        user: "1000:1000"         # Run as non-root user
-        
-      resources:
-        memory: "256Mi"           # Memory limit
-        cpu: "0.5"                # CPU limit (cores)
-        pids_limit: 100           # Max processes
-        
+
+      # Resource limits
+      memory_limit: 268435456     # 256MB in bytes
+      cpu_limit: 0.5              # 50% of one CPU core
+
+      # Security options
+      network_mode: none          # none | bridge | host
+      read_only: true             # Read-only root filesystem
+      seccomp_profile: strict     # Seccomp profile path
+      cap_drop:                   # Linux capabilities to drop
+        - ALL
+
     env:
       GITHUB_TOKEN: "ghp_xxxxxxxxxxxx"
+```
+
+### Simple Example
+
+```yaml
+servers:
+  # Echo server for testing
+  - id: echo
+    runtime:
+      type: container
+      image: mcp-echo-server:latest
+      memory_limit: 134217728     # 128MB
+      cpu_limit: 0.25
+      network_mode: bridge
+      read_only: false
 ```
 
 ### Secrets Injection
@@ -348,38 +360,89 @@ resources:
 
 ### Rust Implementation
 
+The container runtime uses `bollard` crate for Docker API and implements a custom `ContainerTransport` for stdio communication.
+
 ```rust
 // crates/colloid-server/src/runtime/container.rs
 
-pub async fn start(&self, server_id: &str, config: &ContainerConfig) -> Result<String> {
-    let host_config = bollard::models::HostConfig {
-        memory: config.memory_limit,
-        nano_cpus: config.cpu_limit.map(|c| (c * 1_000_000_000.0) as i64),
-        network_mode: config.network_mode.clone(),
-        readonly_rootfs: Some(config.read_only),
-        cap_drop: Some(config.cap_drop.clone()),
-        security_opt: config.seccomp_profile
-            .as_ref()
-            .map(|p| vec![format!("seccomp={}", p)]),
-        ..Default::default()
-    };
+/// Spawn a new MCP server in a container.
+pub async fn spawn(
+    &self,
+    server_id: &str,
+    config: &ContainerConfig,
+) -> Result<(String, Box<dyn Transport>)> {
+    // Create and start the container
+    let container_id = self.start(server_id, config).await?;
 
-    let container_config = Config {
-        image: Some(config.image.clone()),
-        env: Some(env_vars),
-        host_config: Some(host_config),
-        attach_stdin: Some(true),
-        attach_stdout: Some(true),
-        ..Default::default()
-    };
+    // Attach to container for stdio communication
+    let transport = ContainerTransport::new(
+        self.docker.clone(),
+        container_id.clone()
+    ).await?;
 
-    let container = self.docker
-        .create_container(Some(CreateContainerOptions { name, .. }), container_config)
-        .await?;
-
-    self.docker.start_container(&container.id, None).await?;
-    Ok(container.id)
+    Ok((container_id, Box::new(transport)))
 }
+
+/// ContainerTransport uses bollard's attach API for stdio communication.
+pub struct ContainerTransport {
+    docker: Docker,
+    container_id: String,
+    stdin: Arc<Mutex<AttachInput>>,   // AsyncWrite
+    stdout: Arc<Mutex<AttachOutput>>, // Stream<LogOutput>
+    line_buffer: Arc<Mutex<String>>,
+    connected: AtomicBool,
+}
+
+#[async_trait]
+impl Transport for ContainerTransport {
+    async fn send(&self, request: &JsonRpcRequest) -> Result<()> {
+        let json = serde_json::to_string(request)?;
+        let data = format!("{}\n", json);
+
+        let mut stdin = self.stdin.lock().await;
+        stdin.write_all(data.as_bytes()).await?;
+        stdin.flush().await?;
+        Ok(())
+    }
+
+    async fn receive(&self) -> Result<JsonRpcResponse> {
+        // Read from stdout stream, buffer lines, parse JSON
+        // ...
+    }
+}
+```
+
+### Container Lifecycle
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                    Container Lifecycle                               │
+│                                                                      │
+│  1. ServerRegistry::register_container(id, config)                  │
+│     │                                                                │
+│     ├──> ContainerRuntime::spawn(id, config)                        │
+│     │    │                                                          │
+│     │    ├──> docker.create_container(...)                          │
+│     │    ├──> docker.start_container(id)                            │
+│     │    └──> ContainerTransport::new(docker, id)                   │
+│     │         │                                                     │
+│     │         └──> docker.attach_container(stdin=true, stdout=true) │
+│     │                                                                │
+│     └──> Send initialize request via ContainerTransport             │
+│                                                                      │
+│  2. MCP Communication via ContainerTransport                        │
+│     │                                                                │
+│     ├──> send(): stdin.write_all(json + newline)                    │
+│     └──> receive(): stdout.read_line() -> parse JSON                │
+│                                                                      │
+│  3. ServerRegistry::remove(id)                                       │
+│     │                                                                │
+│     └──> ContainerRuntime::stop(container_id)                       │
+│          │                                                          │
+│          ├──> docker.stop_container(id, timeout=10s)                │
+│          └──> docker.remove_container(id, force=true)               │
+│                                                                      │
+└─────────────────────────────────────────────────────────────────────┘
 ```
 
 ### Available Container Images

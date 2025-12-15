@@ -357,7 +357,6 @@ pub struct McpServerConfig {
 
 /// Runtime type configuration.
 #[derive(Debug, Clone, Deserialize)]
-#[allow(dead_code)] // Fields used for container/remote runtime configuration
 pub struct RuntimeConfig {
     /// Runtime type: "process" (default), "container", or "remote".
     #[serde(default = "default_runtime_type")]
@@ -371,21 +370,30 @@ pub struct RuntimeConfig {
     /// Authorization header for remote runtime.
     #[serde(default)]
     pub auth_header: Option<String>,
-    /// Memory limit for container (e.g., "256Mi").
+    /// Memory limit in bytes for container.
     #[serde(default)]
-    pub memory: Option<String>,
-    /// CPU limit for container (e.g., "0.5").
+    pub memory_limit: Option<i64>,
+    /// CPU limit for container (e.g., 0.5 = half a CPU).
     #[serde(default)]
-    pub cpu: Option<String>,
+    pub cpu_limit: Option<f64>,
     /// Network mode for container: "none", "bridge", "host".
     #[serde(default)]
     pub network_mode: Option<String>,
     /// Read-only filesystem for container.
     #[serde(default)]
     pub read_only: Option<bool>,
+    /// Seccomp profile path for container.
+    #[serde(default)]
+    pub seccomp_profile: Option<String>,
+    /// Capabilities to drop (default: ALL).
+    #[serde(default)]
+    pub cap_drop: Option<Vec<String>>,
     /// Allow private networks for remote runtime.
     #[serde(default)]
     pub allow_private_networks: Option<bool>,
+    /// Timeout in seconds for remote runtime.
+    #[serde(default)]
+    pub timeout_secs: Option<u64>,
 }
 
 impl Default for RuntimeConfig {
@@ -395,11 +403,14 @@ impl Default for RuntimeConfig {
             image: None,
             url: None,
             auth_header: None,
-            memory: None,
-            cpu: None,
+            memory_limit: None,
+            cpu_limit: None,
             network_mode: None,
             read_only: None,
+            seccomp_profile: None,
+            cap_drop: None,
             allow_private_networks: None,
+            timeout_secs: None,
         }
     }
 }
