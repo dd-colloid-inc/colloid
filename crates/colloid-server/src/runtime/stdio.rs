@@ -28,13 +28,14 @@ impl StdioTransport {
 #[async_trait]
 impl Transport for StdioTransport {
     async fn send(&self, request: &JsonRpcRequest) -> Result<()> {
-        let json = serde_json::to_string(request)?;
+        let mut message = serde_json::to_string(request)?;
+        message.push('\n');
+
         let mut stdin = self.stdin.lock().await;
         stdin
-            .write_all(json.as_bytes())
+            .write_all(message.as_bytes())
             .await
             .map_err(CoreError::Transport)?;
-        stdin.write_all(b"\n").await.map_err(CoreError::Transport)?;
         stdin.flush().await.map_err(CoreError::Transport)?;
         Ok(())
     }

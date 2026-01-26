@@ -1,35 +1,51 @@
 ---
 name: Bug Report
-about: Report a bug in Colloid
+about: Report a bug to help us improve
 title: '[BUG] '
 labels: bug
 assignees: ''
 ---
 
-## Description
-A clear description of the bug.
+## Describe the Bug
 
-## Steps to Reproduce
-1. 
-2. 
-3. 
+A clear and concise description of what the bug is.
+
+## To Reproduce
+
+Steps to reproduce the behavior:
+
+1. Configure '...'
+2. Run command '...'
+3. Send request '...'
+4. See error
 
 ## Expected Behavior
-What you expected to happen.
+
+A clear and concise description of what you expected to happen.
 
 ## Actual Behavior
+
 What actually happened.
 
 ## Environment
-- Colloid version: 
-- OS: 
-- Rust version: 
-- Docker version (if applicable): 
+
+- **OS**: [e.g., macOS 14.0, Ubuntu 22.04]
+- **Rust Version**: [e.g., 1.75.0]
+- **Colloid Version**: [e.g., 0.1.0]
+- **Docker Version** (if applicable): [e.g., 24.0.0]
+
+## Configuration
+
+```yaml
+# Relevant parts of your config.yaml (remove sensitive data)
+```
 
 ## Logs
+
 ```
-Paste relevant logs here
+# Relevant log output (run with RUST_LOG=colloid=debug)
 ```
 
 ## Additional Context
-Any other context about the problem.
+
+Add any other context about the problem here.

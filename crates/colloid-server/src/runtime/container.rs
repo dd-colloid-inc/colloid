@@ -119,23 +119,18 @@ impl Transport for ContainerTransport {
             )));
         }
 
-        let json = serde_json::to_string(request)?;
-        let data = format!("{}\n", json);
+        let mut message = serde_json::to_string(request)?;
+        message.push('\n');
 
         let mut stdin = self.stdin.lock().await;
-        stdin.write_all(data.as_bytes()).await.map_err(|e| {
+        stdin.write_all(message.as_bytes()).await.map_err(|e| {
             self.connected.store(false, Ordering::SeqCst);
             CoreError::Transport(std::io::Error::new(
                 std::io::ErrorKind::BrokenPipe,
                 format!("Failed to write to container stdin: {}", e),
             ))
         })?;
-        stdin.flush().await.map_err(|e| {
-            CoreError::Transport(std::io::Error::new(
-                std::io::ErrorKind::BrokenPipe,
-                format!("Failed to flush container stdin: {}", e),
-            ))
-        })?;
+        stdin.flush().await.map_err(CoreError::Transport)?;
 
         Ok(())
     }

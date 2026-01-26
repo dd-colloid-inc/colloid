@@ -160,31 +160,23 @@ impl ServerRegistry {
 
     /// Remove a server and stop it if needed.
     pub async fn remove(&self, id: &str) -> Option<Arc<ServerInstance>> {
-        if let Some((_, instance)) = self.servers.remove(id) {
-            // Clean up based on runtime type
-            match &instance.handle {
-                ServerHandle::Container(container_id) => {
-                    if let Some(runtime) = self.container_runtime.read().await.as_ref() {
-                        if let Err(e) = runtime.stop(container_id).await {
-                            tracing::warn!(
-                                container_id = %container_id,
-                                error = %e,
-                                "Failed to stop container"
-                            );
-                        }
-                    }
-                }
-                ServerHandle::Process(_) => {
-                    // Process will be killed when dropped
-                }
-                ServerHandle::Remote => {
-                    // No cleanup needed
+        let (_, instance) = self.servers.remove(id)?;
+
+        // Clean up container runtime if applicable
+        if let ServerHandle::Container(container_id) = &instance.handle {
+            if let Some(runtime) = self.container_runtime.read().await.as_ref() {
+                if let Err(e) = runtime.stop(container_id).await {
+                    tracing::warn!(
+                        container_id = %container_id,
+                        error = %e,
+                        "Failed to stop container"
+                    );
                 }
             }
-            Some(instance)
-        } else {
-            None
         }
+        // Process handles are cleaned up when dropped; Remote handles need no cleanup
+
+        Some(instance)
     }
 }
 

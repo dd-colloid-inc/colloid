@@ -68,29 +68,26 @@ pub async fn mcp_handler(
     // MCP Call Inspection - inspect the request before processing
     let mut request = request;
     let request_id = uuid::Uuid::new_v4().to_string();
-    // Note: HTTP requests don't have persistent sessions, using request_id as context
-    let inspection_ctx = InspectionContext::new(
-        request_id.clone(),
-        identity.subject.clone(),
-        request_id, // Per-request context for stateless HTTP
-    )
-    .with_roles(identity.roles.clone());
 
-    // Extract tool name if this is a tools/call request
-    let inspection_ctx = if request.method == "tools/call" {
-        let tool_name = request
-            .params
-            .as_ref()
-            .and_then(|p| p.get("name"))
-            .and_then(|v| v.as_str());
-        if let Some(name) = tool_name {
-            inspection_ctx.with_tool(name.to_string())
-        } else {
-            inspection_ctx
-        }
-    } else {
-        inspection_ctx
-    };
+    // Build inspection context with optional tool name for tools/call requests
+    let tool_name = (request.method == "tools/call")
+        .then(|| {
+            request
+                .params
+                .as_ref()
+                .and_then(|p| p.get("name"))
+                .and_then(|v| v.as_str())
+                .map(String::from)
+        })
+        .flatten();
+
+    let mut inspection_ctx =
+        InspectionContext::new(request_id.clone(), identity.subject.clone(), request_id)
+            .with_roles(identity.roles.clone());
+
+    if let Some(name) = tool_name {
+        inspection_ctx = inspection_ctx.with_tool(name);
+    }
 
     match state
         .inspection

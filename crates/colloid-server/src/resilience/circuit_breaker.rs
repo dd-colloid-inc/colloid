@@ -177,15 +177,15 @@ mod tests {
     fn test_circuit_breaker_closes_on_success() {
         let cb = CircuitBreaker::new(CircuitBreakerConfig {
             failure_threshold: 1,
-            recovery_timeout: Duration::from_millis(1),
+            recovery_timeout: Duration::from_millis(50),
             success_threshold: 1,
         });
 
         cb.record_failure();
-        assert!(!cb.allow_request());
+        assert!(!cb.allow_request()); // Open - timeout not yet passed
 
-        std::thread::sleep(Duration::from_millis(10));
-        assert!(cb.allow_request()); // Half-open
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(cb.allow_request()); // Half-open after timeout
         cb.record_success();
         assert_eq!(cb.state(), CircuitState::Closed);
     }
