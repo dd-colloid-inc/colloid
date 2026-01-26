@@ -500,7 +500,6 @@ mod tests {
         assert_eq!(snapshot.requests_passed, 1);
         assert!(snapshot.policy_matches.contains_key("test-policy"));
         assert!(snapshot.tool_calls.contains_key("test:tool"));
-        assert!(snapshot.uptime_seconds >= 0);
     }
 
     #[tokio::test]

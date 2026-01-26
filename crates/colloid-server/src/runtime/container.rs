@@ -370,15 +370,17 @@ mod tests {
 
     #[test]
     fn test_container_config_custom() {
-        let mut config = ContainerConfig::default();
-        config.image = "my-image:latest".to_string();
+        let mut config = ContainerConfig {
+            image: "my-image:latest".to_string(),
+            memory_limit: Some(128 * 1024 * 1024),
+            cpu_limit: Some(0.25),
+            network_mode: Some("bridge".to_string()),
+            read_only: false,
+            ..Default::default()
+        };
         config
             .env
             .insert("API_KEY".to_string(), "secret".to_string());
-        config.memory_limit = Some(128 * 1024 * 1024);
-        config.cpu_limit = Some(0.25);
-        config.network_mode = Some("bridge".to_string());
-        config.read_only = false;
 
         assert_eq!(config.image, "my-image:latest");
         assert_eq!(config.env.get("API_KEY"), Some(&"secret".to_string()));

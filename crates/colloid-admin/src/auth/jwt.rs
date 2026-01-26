@@ -296,10 +296,12 @@ mod tests {
         let claims = valid_claims();
         let token = create_test_token(&claims, secret);
 
-        let mut config = JwtConfig::default();
-        config.algorithms = vec![Algorithm::HS256];
-        config.issuer = Some("test-issuer".to_string());
-        config.audience = Some("test-audience".to_string());
+        let config = JwtConfig {
+            algorithms: vec![Algorithm::HS256],
+            issuer: Some("test-issuer".to_string()),
+            audience: Some("test-audience".to_string()),
+            ..Default::default()
+        };
 
         let mut validator = JwtValidator::new(config);
         validator.add_hmac_secret(secret);
@@ -317,8 +319,10 @@ mod tests {
 
         let token = create_test_token(&claims, secret);
 
-        let mut config = JwtConfig::default();
-        config.algorithms = vec![Algorithm::HS256];
+        let config = JwtConfig {
+            algorithms: vec![Algorithm::HS256],
+            ..Default::default()
+        };
 
         let mut validator = JwtValidator::new(config);
         validator.add_hmac_secret(secret);
@@ -335,9 +339,11 @@ mod tests {
 
         let token = create_test_token(&claims, secret);
 
-        let mut config = JwtConfig::default();
-        config.algorithms = vec![Algorithm::HS256];
-        config.required_scopes = vec!["read".to_string(), "write".to_string()];
+        let config = JwtConfig {
+            algorithms: vec![Algorithm::HS256],
+            required_scopes: vec!["read".to_string(), "write".to_string()],
+            ..Default::default()
+        };
 
         let mut validator = JwtValidator::new(config);
         validator.add_hmac_secret(secret);
@@ -370,9 +376,11 @@ mod tests {
         let claims = valid_claims();
         let token = create_test_token(&claims, secret);
 
-        let mut config = JwtConfig::default();
-        config.algorithms = vec![Algorithm::HS256];
-        config.audience = Some("wrong-audience".to_string());
+        let config = JwtConfig {
+            algorithms: vec![Algorithm::HS256],
+            audience: Some("wrong-audience".to_string()),
+            ..Default::default()
+        };
 
         let mut validator = JwtValidator::new(config);
         validator.add_hmac_secret(secret);
@@ -387,9 +395,11 @@ mod tests {
         let claims = valid_claims();
         let token = create_test_token(&claims, secret);
 
-        let mut config = JwtConfig::default();
-        config.algorithms = vec![Algorithm::HS256];
-        config.issuer = Some("wrong-issuer".to_string());
+        let config = JwtConfig {
+            algorithms: vec![Algorithm::HS256],
+            issuer: Some("wrong-issuer".to_string()),
+            ..Default::default()
+        };
 
         let mut validator = JwtValidator::new(config);
         validator.add_hmac_secret(secret);
@@ -407,9 +417,11 @@ mod tests {
 
         let token = create_test_token(&claims, secret);
 
-        let mut config = JwtConfig::default();
-        config.algorithms = vec![Algorithm::HS256];
-        config.audience = Some("test-audience".to_string()); // Match the audience in valid_claims
+        let config = JwtConfig {
+            algorithms: vec![Algorithm::HS256],
+            audience: Some("test-audience".to_string()),
+            ..Default::default()
+        };
 
         let mut validator = JwtValidator::new(config);
         validator.add_hmac_secret(secret);
