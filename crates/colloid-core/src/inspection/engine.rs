@@ -77,11 +77,10 @@ impl InspectionEngine {
 
     /// Remove a policy by name.
     pub fn remove_policy(&mut self, name: &str) -> Option<InspectionPolicy> {
-        if let Some(idx) = self.policies.iter().position(|p| p.name == name) {
-            Some(self.policies.remove(idx))
-        } else {
-            None
-        }
+        self.policies
+            .iter()
+            .position(|p| p.name == name)
+            .map(|idx| self.policies.remove(idx))
     }
 
     /// Get all policies.
@@ -246,38 +245,25 @@ impl InspectionEngine {
         policy: &InspectionPolicy,
     ) -> bool {
         // All conditions must match (AND logic)
-        for condition in &policy.match_conditions {
-            let matches = match condition {
+        policy
+            .match_conditions
+            .iter()
+            .all(|condition| match condition {
                 MatchCondition::Tool(matcher) => {
-                    if let Some(ref name) = tool_name {
-                        matcher.matches(name)
-                    } else {
-                        false
-                    }
+                    tool_name.as_ref().is_some_and(|name| matcher.matches(name))
                 }
                 MatchCondition::Method(matcher) => matcher.matches(&request.method),
                 MatchCondition::Role(matcher) => matcher.matches(&ctx.roles),
                 MatchCondition::Subject(matcher) => matcher.matches(&ctx.subject),
-                MatchCondition::Argument(matcher) => {
-                    if let Some(ref params) = request.params {
-                        if let Some(args) = params.get("arguments") {
-                            matcher.matches(args)
-                        } else {
-                            matcher.matches(params)
-                        }
-                    } else {
-                        matches!(matcher, ArgumentMatcher::All)
+                MatchCondition::Argument(matcher) => match &request.params {
+                    Some(params) => {
+                        let target = params.get("arguments").unwrap_or(params);
+                        matcher.matches(target)
                     }
-                }
+                    None => matches!(matcher, ArgumentMatcher::All),
+                },
                 MatchCondition::All => true,
-            };
-
-            if !matches {
-                return false;
-            }
-        }
-
-        true
+            })
     }
 
     /// Execute an action on a request.

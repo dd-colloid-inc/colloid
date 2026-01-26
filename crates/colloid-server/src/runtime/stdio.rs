@@ -41,13 +41,41 @@ impl Transport for StdioTransport {
 
     async fn receive(&self) -> Result<JsonRpcResponse> {
         let mut stdout = self.stdout.lock().await;
-        let mut line = String::new();
-        stdout
-            .read_line(&mut line)
-            .await
-            .map_err(CoreError::Transport)?;
-        let response = serde_json::from_str(&line)?;
-        Ok(response)
+        // Read lines until we get a valid JSON-RPC response
+        // This handles MCP servers that print startup messages before JSON
+        loop {
+            let mut line = String::new();
+            let bytes_read = stdout
+                .read_line(&mut line)
+                .await
+                .map_err(CoreError::Transport)?;
+
+            // EOF - no more data
+            if bytes_read == 0 {
+                return Err(CoreError::Transport(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "Server closed connection",
+                )));
+            }
+
+            let trimmed = line.trim();
+
+            // Skip empty lines and non-JSON lines (startup messages, etc.)
+            if trimmed.is_empty() || !trimmed.starts_with('{') {
+                if !trimmed.is_empty() {
+                    tracing::debug!(line = %trimmed, "Skipping non-JSON line from server");
+                }
+                continue;
+            }
+
+            // Try to parse as JSON-RPC response
+            match serde_json::from_str::<JsonRpcResponse>(trimmed) {
+                Ok(response) => return Ok(response),
+                Err(e) => {
+                    tracing::debug!(line = %trimmed, error = %e, "Skipping non-JSON-RPC line");
+                }
+            }
+        }
     }
 
     async fn close(&self) -> Result<()> {

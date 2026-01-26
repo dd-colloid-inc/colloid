@@ -1,0 +1,149 @@
+# Colloid Configuration Example with NBA MCP Server
+#
+# This configuration demonstrates how to use the NBA MCP Server
+# with Colloid Gateway.
+#
+# NBA MCP Server: https://github.com/obinopaul/nba-mcp-server
+#
+# Setup:
+#   1. Clone: git clone https://github.com/obinopaul/nba-mcp-server.git
+#   2. Install dependencies: cd nba-mcp-server && pip install -r requirements.txt
+#   3. Update the command and args below to point to your Python and nba_server.py
+#
+# Note: The paths below are examples - update them for your environment
+
+server:
+  host: "0.0.0.0"
+  port: 3001
+
+auth:
+  api_keys:
+    # Generate a secure key: openssl rand -hex 32
+    - key: "dev-key-not-for-production-minimum-32-chars"
+      subject: "developer@localhost"
+      roles:
+        - admin
+
+rate_limit:
+  requests_per_minute: 60
+  burst: 10
+
+servers:
+  # ============================================================
+  # NBA MCP Server - Process Runtime (Recommended for development)
+  # ============================================================
+  - id: nba
+    # Update this to your Python path (use `which python` to find it)
+    # Examples:
+    #   - /usr/bin/python3
+    #   - /opt/homebrew/bin/python3
+    #   - /path/to/conda/envs/myenv/bin/python
+    command: python3
+    args:
+      - "-u"
+      # Update this to your nba-mcp-server path
+      - "/path/to/nba-mcp-server/nba_server.py"
+
+  # ============================================================
+  # NBA MCP Server - Container Runtime (Recommended for production)
+  # ============================================================
+  # Build first: cd nba-mcp-server && docker build -t nba_mcp_server:latest .
+  #
+  # - id: nba
+  #   runtime:
+  #     type: container
+  #     image: "nba_mcp_server:latest"
+  #     memory_limit: 268435456    # 256MB
+  #     cpu_limit: 0.5
+  #     network_mode: bridge       # Required for NBA API access
+  #     read_only: false           # Python needs temp files
+
+  # ============================================================
+  # Optional: Add other MCP servers alongside NBA
+  # ============================================================
+
+  # GitHub MCP Server (for creating issues about NBA games)
+  # - id: github
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-github"
+  #   env:
+  #     GITHUB_TOKEN: "ghp_xxxxxxxxxxxx"
+
+  # Slack MCP Server (for NBA score notifications)
+  # - id: slack
+  #   command: npx
+  #   args:
+  #     - "-y"
+  #     - "@modelcontextprotocol/server-slack"
+  #   env:
+  #     SLACK_BOT_TOKEN: "xoxb-your-token"
+  #     SLACK_TEAM_ID: "T12345678"
+
+# ============================================================
+# Optional: Workflows combining NBA with other services
+# ============================================================
+# workflows:
+#   definitions:
+#     # Alert when Lakers are playing
+#     - name: "lakers-game-alert"
+#       description: "Check if Lakers have a game today and notify Slack"
+#       steps:
+#         - id: get_scores
+#           tool: "nba:nba_live_scoreboard"
+#           inputs: {}
+#         - id: notify
+#           tool: "slack:send_message"
+#           inputs:
+#             channel: "#lakers-fans"
+#             message: "Today's NBA Games: ${steps.get_scores.result}"
+#           depends_on:
+#             - get_scores
+#
+#     # Create GitHub issue for game summary
+#     - name: "game-summary-issue"
+#       description: "Create GitHub issue with game summary"
+#       steps:
+#         - id: get_boxscore
+#           tool: "nba:nba_live_boxscore"
+#           inputs:
+#             game_id: "${input.game_id}"
+#         - id: create_issue
+#           tool: "github:create_issue"
+#           inputs:
+#             repo: "my-org/nba-stats"
+#             title: "Game Summary: ${input.game_id}"
+#             body: "${steps.get_boxscore.result}"
+#           depends_on:
+#             - get_boxscore
+
+# ============================================================
+# Optional: Inspection policies for NBA tools
+# ============================================================
+# inspection:
+#   enabled: true
+#   policies:
+#     # Log all NBA API calls
+#     - name: log-nba-calls
+#       description: "Audit log all NBA API calls"
+#       match:
+#         tools:
+#           - "nba:*"
+#       actions:
+#         - type: log
+#           level: info
+#           message: "NBA API call"
+#           log_request: true
+#
+#     # Rate limit NBA API calls
+#     - name: rate-limit-nba
+#       description: "Prevent NBA API abuse"
+#       match:
+#         tools:
+#           - "nba:*"
+#       actions:
+#         - type: rate_limit
+#           max_requests: 30
+#           window: 60s
+#           key_type: user

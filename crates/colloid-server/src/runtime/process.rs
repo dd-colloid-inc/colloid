@@ -32,7 +32,8 @@ impl ProcessRuntime {
             .envs(&config.env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            // Inherit stderr so we can see server errors in the console
+            .stderr(Stdio::inherit());
 
         let mut child = cmd
             .spawn()

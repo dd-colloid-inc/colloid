@@ -11,8 +11,13 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+authors = ["Colloid Contributors"]
 license = "Apache-2.0"
-repository = "https://github.com/colloid-mcp/colloid"
+repository = "https://github.com/dd-colloid-inc/colloid"
+homepage = "https://github.com/dd-colloid-inc/colloid"
+description = "An API gateway for the Model Context Protocol (MCP)"
+keywords = ["mcp", "gateway", "api", "llm", "ai"]
+categories = ["web-programming", "network-programming"]
 
 [workspace.dependencies]
 # Async runtime

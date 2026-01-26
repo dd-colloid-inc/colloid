@@ -32,6 +32,40 @@ mod middleware;
 use config::Config;
 use handlers::WorkflowRegistry;
 
+/// Create a secrets provider from configuration.
+fn create_secrets_provider(
+    config: &config::SecretsConfig,
+) -> Result<Box<dyn SecretProvider>, colloid_server::ServerError> {
+    match config.provider.as_str() {
+        "env" => Ok(Box::new(EnvProvider::new("COLLOID_SECRET_"))),
+        "file" => {
+            let path = config
+                .file_path
+                .clone()
+                .unwrap_or_else(|| "secrets.json".to_string());
+            FileProvider::new(path.into()).map(|p| Box::new(p) as Box<dyn SecretProvider>)
+        }
+        "vault" => {
+            let addr = config
+                .vault_addr
+                .clone()
+                .or_else(|| std::env::var("VAULT_ADDR").ok())
+                .unwrap_or_else(|| "http://127.0.0.1:8200".to_string());
+            let token = config
+                .vault_token
+                .clone()
+                .or_else(|| std::env::var("VAULT_TOKEN").ok())
+                .unwrap_or_default();
+            Ok(Box::new(VaultProvider::new(
+                addr,
+                token,
+                config.vault_mount.clone(),
+            )))
+        }
+        _ => Ok(Box::new(MemoryProvider::new())),
+    }
+}
+
 /// Resolve secret references in environment variables.
 /// Syntax: ${secret:path} where path is the secret path in the store.
 async fn resolve_env_secrets(
@@ -159,45 +193,8 @@ async fn main() -> anyhow::Result<()> {
 
     // Initialize secrets store first (needed for resolving ${secret:path} in server env vars)
     let secrets = if config.secrets.enabled {
-        if let Some(key) = config.secrets.get_encryption_key() {
-            let provider_result: Result<Box<dyn SecretProvider>, _> =
-                match config.secrets.provider.as_str() {
-                    "env" => {
-                        Ok(Box::new(EnvProvider::new("COLLOID_SECRET_"))
-                            as Box<dyn SecretProvider>)
-                    }
-                    "file" => {
-                        let path = config
-                            .secrets
-                            .file_path
-                            .clone()
-                            .unwrap_or_else(|| "secrets.json".to_string());
-                        FileProvider::new(path.into())
-                            .map(|p| Box::new(p) as Box<dyn SecretProvider>)
-                    }
-                    "vault" => {
-                        let addr = config
-                            .secrets
-                            .vault_addr
-                            .clone()
-                            .or_else(|| std::env::var("VAULT_ADDR").ok())
-                            .unwrap_or_else(|| "http://127.0.0.1:8200".to_string());
-                        let token = config
-                            .secrets
-                            .vault_token
-                            .clone()
-                            .or_else(|| std::env::var("VAULT_TOKEN").ok())
-                            .unwrap_or_default();
-                        Ok(Box::new(VaultProvider::new(
-                            addr,
-                            token,
-                            config.secrets.vault_mount.clone(),
-                        )) as Box<dyn SecretProvider>)
-                    }
-                    _ => Ok(Box::new(MemoryProvider::new()) as Box<dyn SecretProvider>),
-                };
-
-            match provider_result {
+        match config.secrets.get_encryption_key() {
+            Some(key) => match create_secrets_provider(&config.secrets) {
                 Ok(provider) => match SecretStore::from_hex_key(provider, &key) {
                     Ok(store) => {
                         tracing::info!(provider = %config.secrets.provider, "Secrets store initialized");
@@ -212,10 +209,11 @@ async fn main() -> anyhow::Result<()> {
                     tracing::error!(error = %e, "Failed to create secrets provider");
                     None
                 }
+            },
+            None => {
+                tracing::warn!("Secrets enabled but no encryption key configured");
+                None
             }
-        } else {
-            tracing::warn!("Secrets enabled but no encryption key configured");
-            None
         }
     } else {
         None
@@ -255,18 +253,18 @@ async fn main() -> anyhow::Result<()> {
                     .await
             }
             "container" => {
-                let image = server_config
+                let Some(image) = server_config
                     .runtime
                     .image
                     .clone()
-                    .unwrap_or_else(|| "".to_string());
-                if image.is_empty() {
+                    .filter(|s| !s.is_empty())
+                else {
                     tracing::error!(
                         server_id = %server_config.id,
                         "Container runtime requires 'image' to be specified"
                     );
                     continue;
-                }
+                };
                 let container_config = ContainerConfig {
                     image,
                     env: resolved_env,
@@ -286,18 +284,13 @@ async fn main() -> anyhow::Result<()> {
                     .await
             }
             "remote" => {
-                let url = server_config
-                    .runtime
-                    .url
-                    .clone()
-                    .unwrap_or_else(|| "".to_string());
-                if url.is_empty() {
+                let Some(url) = server_config.runtime.url.clone().filter(|s| !s.is_empty()) else {
                     tracing::error!(
                         server_id = %server_config.id,
                         "Remote runtime requires 'url' to be specified"
                     );
                     continue;
-                }
+                };
                 let remote_config = RemoteConfig {
                     url,
                     auth_header: server_config.runtime.auth_header.clone(),

@@ -51,6 +51,16 @@ impl JsonRpcRequest {
         }
     }
 
+    /// Create a new JSON-RPC notification (no id field).
+    pub fn new_notification(method: impl Into<String>) -> Self {
+        Self {
+            jsonrpc: "2.0".to_string(),
+            id: None,
+            method: method.into(),
+            params: None,
+        }
+    }
+
     pub fn with_params(mut self, params: Value) -> Self {
         self.params = Some(params);
         self

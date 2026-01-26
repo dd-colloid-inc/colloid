@@ -45,7 +45,7 @@ Colloid sits between your LLM applications and MCP servers, providing centralize
 ### Build
 
 ```bash
-git clone https://github.com/colloid-mcp/colloid.git
+git clone https://github.com/dd-colloid-inc/colloid.git
 cd colloid
 cargo build --release
 ```

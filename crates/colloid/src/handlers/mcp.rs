@@ -78,12 +78,13 @@ pub async fn mcp_handler(
 
     // Extract tool name if this is a tools/call request
     let inspection_ctx = if request.method == "tools/call" {
-        if let Some(ref params) = request.params {
-            if let Some(tool_name) = params.get("name").and_then(|v| v.as_str()) {
-                inspection_ctx.with_tool(tool_name.to_string())
-            } else {
-                inspection_ctx
-            }
+        let tool_name = request
+            .params
+            .as_ref()
+            .and_then(|p| p.get("name"))
+            .and_then(|v| v.as_str());
+        if let Some(name) = tool_name {
+            inspection_ctx.with_tool(name.to_string())
         } else {
             inspection_ctx
         }

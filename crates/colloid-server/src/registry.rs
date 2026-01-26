@@ -98,13 +98,18 @@ impl ServerRegistry {
 
         // Initialize the MCP server
         let init_request = JsonRpcRequest::new(1i64, "initialize").with_params(serde_json::json!({
-            "protocolVersion": "2025-06-18",
+            "protocolVersion": "2024-11-05",
             "capabilities": {},
             "clientInfo": { "name": "colloid", "version": env!("CARGO_PKG_VERSION") }
         }));
 
         transport.send(&init_request).await?;
         let _init_response = transport.receive().await?;
+
+        // Send initialized notification (required by MCP protocol)
+        let initialized_notification =
+            JsonRpcRequest::new_notification("notifications/initialized");
+        transport.send(&initialized_notification).await?;
 
         let instance = Arc::new(ServerInstance {
             id: id.clone(),
@@ -145,7 +150,7 @@ impl ServerRegistry {
 
     /// Get a server by ID.
     pub fn get(&self, id: &str) -> Option<Arc<ServerInstance>> {
-        self.servers.get(id).map(|s| s.clone())
+        self.servers.get(id).map(|entry| entry.value().clone())
     }
 
     /// List all server IDs.
