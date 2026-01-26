@@ -16,7 +16,7 @@
 .env.*.local
 *.pem
 *.key
-secrets/
+/secrets/
 
 # Configuration (use config.example.yaml as template)
 config.yaml
