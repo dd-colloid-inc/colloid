@@ -24,7 +24,7 @@ use crate::{AdminError, Result};
 /// OAuth 2.1 configuration.
 #[derive(Debug, Clone)]
 pub struct OAuth2Config {
-    /// OIDC issuer URL (e.g., "https://accounts.google.com")
+    /// OIDC issuer URL (e.g., `https://accounts.google.com`)
     pub issuer: String,
     /// Client ID
     pub client_id: String,

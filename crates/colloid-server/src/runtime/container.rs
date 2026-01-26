@@ -730,8 +730,7 @@ mod integration_tests {
 
         // This may fail if the container needs network or write access
         // For mcp-echo-server with read_only, it should fail because Python needs temp files
-        if container_id.is_ok() {
-            let container_id = container_id.unwrap();
+        if let Ok(container_id) = container_id {
             // Container started, verify settings via inspect
             let docker = runtime.docker();
             let info = docker.inspect_container(&container_id, None).await.unwrap();

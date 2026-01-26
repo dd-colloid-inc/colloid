@@ -43,19 +43,14 @@ pub struct AlertInfo {
 }
 
 /// Alert severity levels.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AlertSeverity {
     Low,
+    #[default]
     Medium,
     High,
     Critical,
-}
-
-impl Default for AlertSeverity {
-    fn default() -> Self {
-        Self::Medium
-    }
 }
 
 /// Inspection action types.

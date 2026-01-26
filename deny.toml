@@ -1,17 +1,23 @@
 # cargo-deny configuration
 # https://embarkstudios.github.io/cargo-deny/
 
+[graph]
+targets = []
+all-features = true
+
 [advisories]
 db-path = "~/.cargo/advisory-db"
 db-urls = ["https://github.com/rustsec/advisory-db"]
-vulnerability = "warn"
-unmaintained = "warn"
-yanked = "warn"
-notice = "warn"
-ignore = []
+# Ignore advisories from transitive dependencies we can't control
+ignore = [
+    "RUSTSEC-2023-0071",  # rsa: Marvin Attack (via openidconnect)
+    "RUSTSEC-2024-0384",  # instant: unmaintained (via kube)
+    "RUSTSEC-2024-0388",  # derivative: unmaintained (via kube)
+    "RUSTSEC-2025-0012",  # backoff: unmaintained (via kube)
+    "RUSTSEC-2025-0134",  # rustls-pemfile: unmaintained (via kube, reqwest)
+]
 
 [licenses]
-unlicensed = "deny"
 allow = [
     "MIT",
     "Apache-2.0",
@@ -21,24 +27,25 @@ allow = [
     "ISC",
     "Zlib",
     "MPL-2.0",
+    "Unicode-3.0",
     "Unicode-DFS-2016",
     "CC0-1.0",
     "BSL-1.0",
+    "OpenSSL",
+    "Unlicense",
 ]
-copyleft = "warn"
 confidence-threshold = 0.8
 
+# ring has a complex license
 [[licenses.clarify]]
 name = "ring"
-expression = "MIT AND ISC AND OpenSSL"
+expression = "ISC AND MIT AND OpenSSL"
 license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 
 [bans]
 multiple-versions = "warn"
 wildcards = "allow"
 highlight = "all"
-workspace-default-features = "allow"
-external-default-features = "allow"
 
 [sources]
 unknown-registry = "warn"
