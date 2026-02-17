@@ -10,8 +10,8 @@ Docker container isolation for MCP servers. Use when implementing container-base
 |-----------|----------|---------|
 | Container runtime | `colloid-server/src/runtime/container.rs` | Docker management |
 | Security config | `colloid-server/src/runtime/container.rs` | Isolation settings |
-| Process runtime | `colloid-server/src/runtime/process.rs` | Local stdio |
-| Remote runtime | `colloid-server/src/runtime/remote.rs` | HTTP proxy |
+| Process runtime | `colloid-server/src/runtime/process.rs` | Local stdio (env_clear) |
+| Remote runtime | `colloid-server/src/runtime/remote.rs` | HTTP proxy (SSRF-protected) |
 
 ## Configuration
 
@@ -86,6 +86,24 @@ register() → start() → health_check() → [tool calls] → stop()
      └── Validate config
 ```
 
+## Process Runtime Security
+
+Process runtime **clears all inherited environment variables** before setting configured ones. This prevents the gateway's own secrets from leaking into child processes:
+
+```rust
+Command::new(&config.command)
+    .args(&config.args)
+    .env_clear()        // Clear inherited env (gateway secrets, PATH, etc.)
+    .envs(&config.env)  // Set only explicitly configured vars
+```
+
+## Remote Runtime SSRF Protection
+
+Remote runtime validates URLs and uses **fail-closed** DNS resolution:
+- Blocks private IPs (10.x, 172.16-31.x, 192.168.x, 127.x, ::1)
+- Only allows `http` and `https` schemes
+- **Rejects connections when DNS resolution fails** (fail-closed, not fail-open)
+
 ## Secret Injection
 
 ```yaml
@@ -114,3 +132,5 @@ servers:
 - [ ] Resource limits set
 - [ ] Non-root user configured
 - [ ] Health checks enabled
+- [ ] Process runtime uses `env_clear()` before `envs()`
+- [ ] Remote runtime SSRF protection fail-closed on DNS failure

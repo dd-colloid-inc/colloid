@@ -25,11 +25,26 @@ impl ProcessRuntime {
         Self
     }
 
+    /// Essential environment variables preserved for child processes.
+    /// Everything else is cleared to prevent leaking gateway secrets.
+    const PRESERVED_ENV_VARS: &'static [&'static str] = &["PATH", "HOME", "USER", "LANG", "TERM"];
+
     /// Spawn a new MCP server process.
     pub async fn spawn(&self, config: &ProcessConfig) -> Result<(Child, Box<dyn Transport>)> {
         let mut cmd = Command::new(&config.command);
         cmd.args(&config.args)
-            .envs(&config.env)
+            // Clear inherited environment to prevent leaking gateway secrets to child processes
+            .env_clear();
+
+        // Preserve essential OS variables needed for command resolution and locale
+        for var in Self::PRESERVED_ENV_VARS {
+            if let Ok(val) = std::env::var(var) {
+                cmd.env(var, val);
+            }
+        }
+
+        // Apply user-configured env vars (can override preserved ones)
+        cmd.envs(&config.env)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             // Inherit stderr so we can see server errors in the console

@@ -199,6 +199,39 @@ fn hex_encode(bytes: &[u8]) -> String {
 // Secret Providers
 // ============================================================================
 
+/// Validate a secret path to prevent path traversal and injection attacks.
+///
+/// Rejects paths containing `..`, leading `/`, null bytes, or URL-encoded
+/// traversal sequences.
+pub fn validate_secret_path(path: &str) -> Result<()> {
+    if path.is_empty() {
+        return Err(ServerError::Runtime("Secret path cannot be empty".into()));
+    }
+    if path.contains("..") {
+        return Err(ServerError::Runtime(
+            "Secret path cannot contain '..'".into(),
+        ));
+    }
+    if path.starts_with('/') {
+        return Err(ServerError::Runtime(
+            "Secret path cannot start with '/'".into(),
+        ));
+    }
+    if path.contains('\0') {
+        return Err(ServerError::Runtime(
+            "Secret path cannot contain null bytes".into(),
+        ));
+    }
+    // Block URL-encoded traversal sequences
+    let lower = path.to_lowercase();
+    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") {
+        return Err(ServerError::Runtime(
+            "Secret path cannot contain URL-encoded traversal sequences".into(),
+        ));
+    }
+    Ok(())
+}
+
 /// HashiCorp Vault secret provider.
 pub struct VaultProvider {
     address: String,
@@ -230,6 +263,7 @@ impl VaultProvider {
 #[async_trait]
 impl SecretProvider for VaultProvider {
     async fn get(&self, path: &str) -> Result<String> {
+        validate_secret_path(path)?;
         let url = format!("{}/v1/{}/data/{}", self.address, self.mount, path);
 
         let client = reqwest::Client::new();
@@ -259,6 +293,7 @@ impl SecretProvider for VaultProvider {
     }
 
     async fn set(&self, path: &str, value: &str) -> Result<()> {
+        validate_secret_path(path)?;
         let url = format!("{}/v1/{}/data/{}", self.address, self.mount, path);
 
         let client = reqwest::Client::new();
@@ -285,6 +320,7 @@ impl SecretProvider for VaultProvider {
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
+        validate_secret_path(path)?;
         let url = format!("{}/v1/{}/metadata/{}", self.address, self.mount, path);
 
         let client = reqwest::Client::new();
@@ -306,6 +342,7 @@ impl SecretProvider for VaultProvider {
     }
 
     async fn list(&self, prefix: &str) -> Result<Vec<String>> {
+        validate_secret_path(prefix)?;
         let url = format!(
             "{}/v1/{}/metadata/{}?list=true",
             self.address, self.mount, prefix
@@ -363,7 +400,7 @@ impl SecretProvider for MemoryProvider {
     async fn get(&self, path: &str) -> Result<String> {
         self.secrets
             .read()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .get(path)
             .cloned()
             .ok_or_else(|| ServerError::Runtime(format!("Secret not found: {}", path)))
@@ -372,13 +409,16 @@ impl SecretProvider for MemoryProvider {
     async fn set(&self, path: &str, value: &str) -> Result<()> {
         self.secrets
             .write()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .insert(path.to_string(), value.to_string());
         Ok(())
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        self.secrets.write().unwrap().remove(path);
+        self.secrets
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(path);
         Ok(())
     }
 
@@ -386,7 +426,7 @@ impl SecretProvider for MemoryProvider {
         Ok(self
             .secrets
             .read()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .keys()
             .filter(|k| k.starts_with(prefix))
             .cloned()
@@ -477,10 +517,17 @@ impl FileProvider {
     }
 
     fn save(&self) -> Result<()> {
-        let content = serde_json::to_string_pretty(&*self.secrets.read().unwrap())
-            .map_err(|e| ServerError::Runtime(format!("Failed to serialize secrets: {}", e)))?;
-        std::fs::write(&self.path, content)
-            .map_err(|e| ServerError::Runtime(format!("Failed to write secrets file: {}", e)))?;
+        let content =
+            serde_json::to_string_pretty(&*self.secrets.read().unwrap_or_else(|p| p.into_inner()))
+                .map_err(|e| ServerError::Runtime(format!("Failed to serialize secrets: {}", e)))?;
+
+        // Atomic write: write to temp file then rename to prevent corruption on crash
+        let tmp_path = self.path.with_extension("tmp");
+        std::fs::write(&tmp_path, &content).map_err(|e| {
+            ServerError::Runtime(format!("Failed to write temp secrets file: {}", e))
+        })?;
+        std::fs::rename(&tmp_path, &self.path)
+            .map_err(|e| ServerError::Runtime(format!("Failed to rename secrets file: {}", e)))?;
         Ok(())
     }
 }
@@ -490,7 +537,7 @@ impl SecretProvider for FileProvider {
     async fn get(&self, path: &str) -> Result<String> {
         self.secrets
             .read()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .get(path)
             .cloned()
             .ok_or_else(|| ServerError::Runtime(format!("Secret not found: {}", path)))
@@ -499,13 +546,16 @@ impl SecretProvider for FileProvider {
     async fn set(&self, path: &str, value: &str) -> Result<()> {
         self.secrets
             .write()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .insert(path.to_string(), value.to_string());
         self.save()
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        self.secrets.write().unwrap().remove(path);
+        self.secrets
+            .write()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(path);
         self.save()
     }
 
@@ -513,7 +563,7 @@ impl SecretProvider for FileProvider {
         Ok(self
             .secrets
             .read()
-            .unwrap()
+            .unwrap_or_else(|p| p.into_inner())
             .keys()
             .filter(|k| k.starts_with(prefix))
             .cloned()
@@ -675,5 +725,43 @@ mod tests {
 
         let hex_key = SecretStore::generate_key_hex();
         assert_eq!(hex_key.len(), KEY_SIZE * 2); // Hex is 2 chars per byte
+    }
+
+    #[test]
+    fn test_validate_secret_path_valid() {
+        assert!(validate_secret_path("db/password").is_ok());
+        assert!(validate_secret_path("api/tokens/primary").is_ok());
+        assert!(validate_secret_path("simple").is_ok());
+    }
+
+    #[test]
+    fn test_validate_secret_path_empty() {
+        assert!(validate_secret_path("").is_err());
+    }
+
+    #[test]
+    fn test_validate_secret_path_traversal() {
+        assert!(validate_secret_path("../../sys/raw").is_err());
+        assert!(validate_secret_path("foo/../bar").is_err());
+        assert!(validate_secret_path("..").is_err());
+    }
+
+    #[test]
+    fn test_validate_secret_path_leading_slash() {
+        assert!(validate_secret_path("/absolute/path").is_err());
+    }
+
+    #[test]
+    fn test_validate_secret_path_null_bytes() {
+        assert!(validate_secret_path("path\0injection").is_err());
+    }
+
+    #[test]
+    fn test_validate_secret_path_url_encoded() {
+        assert!(validate_secret_path("%2e%2e/traversal").is_err());
+        assert!(validate_secret_path("foo%2fbar").is_err());
+        assert!(validate_secret_path("foo%5cbar").is_err());
+        // Mixed case encoding
+        assert!(validate_secret_path("%2E%2E/traversal").is_err());
     }
 }

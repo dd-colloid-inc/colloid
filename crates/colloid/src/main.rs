@@ -15,8 +15,8 @@ use colloid_admin::{
 };
 use colloid_core::{InputValidator, InspectionEngine, SessionManager, ToolRouter};
 use colloid_server::{
-    ContainerConfig, EnvProvider, FileProvider, MemoryProvider, ProcessConfig, RemoteConfig,
-    SecretProvider, SecretStore, ServerRegistry, VaultProvider,
+    validate_secret_path, ContainerConfig, EnvProvider, FileProvider, MemoryProvider,
+    ProcessConfig, RemoteConfig, SecretProvider, SecretStore, ServerRegistry, VaultProvider,
 };
 use regex::Regex;
 use tokio::net::TcpListener;
@@ -80,6 +80,14 @@ async fn resolve_env_secrets(
             let mut result = value.clone();
             for cap in re.captures_iter(value) {
                 let secret_path = &cap[1];
+                if let Err(e) = validate_secret_path(secret_path) {
+                    tracing::error!(
+                        path = %secret_path,
+                        error = %e,
+                        "Invalid secret path in environment variable"
+                    );
+                    continue;
+                }
                 match store.get(secret_path).await {
                     Ok(secret_value) => {
                         result = result.replace(&cap[0], &secret_value);
@@ -385,11 +393,9 @@ async fn main() -> anyhow::Result<()> {
         secrets,
     });
 
-    // Public routes
+    // Public routes (no authentication required)
     let public = Router::new()
         .route("/health", get(handlers::health_handler))
-        .route("/metrics", get(handlers::metrics_handler))
-        .route("/servers", get(handlers::list_servers))
         .route("/config", get(handlers::list_clients))
         .route("/config/{client}", get(handlers::client_config))
         .route("/ui", get(handlers::ui_handler));
@@ -398,6 +404,8 @@ async fn main() -> anyhow::Result<()> {
     let mcp_routes = Router::new()
         .route("/mcp", post(handlers::mcp_handler))
         .route("/mcp/sse", get(handlers::sse_handler))
+        .route("/metrics", get(handlers::metrics_handler))
+        .route("/servers", get(handlers::list_servers))
         .layer(axum_mw::from_fn_with_state(
             state.clone(),
             middleware::auth_middleware,

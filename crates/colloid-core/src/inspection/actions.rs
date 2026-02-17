@@ -10,12 +10,13 @@
 
 use crate::protocol::error_codes;
 use crate::{JsonRpcError, JsonRpcRequest, JsonRpcResponse};
+use dashmap::DashMap;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
 
 use super::InspectionContext;
 
@@ -155,6 +156,12 @@ pub struct RedactAction {
     /// Whether to redact in response
     #[serde(default = "default_true")]
     pub redact_response: bool,
+    /// Pre-compiled regex patterns (populated on first use)
+    #[serde(skip)]
+    compiled_patterns: Vec<Regex>,
+    /// Pre-lowercased sensitive keys for fast comparison
+    #[serde(skip)]
+    lowered_sensitive_keys: Vec<String>,
 }
 
 fn default_sensitive_keys() -> Vec<String> {
@@ -185,13 +192,17 @@ fn default_true() -> bool {
 
 impl Default for RedactAction {
     fn default() -> Self {
+        let sensitive_keys = default_sensitive_keys();
+        let lowered_sensitive_keys = sensitive_keys.iter().map(|k| k.to_lowercase()).collect();
         Self {
             fields: Vec::new(),
             patterns: Vec::new(),
-            sensitive_keys: default_sensitive_keys(),
+            sensitive_keys,
             replacement: default_redaction_string(),
             redact_request: true,
             redact_response: true,
+            compiled_patterns: Vec::new(),
+            lowered_sensitive_keys,
         }
     }
 }
@@ -207,13 +218,37 @@ impl RedactAction {
     }
 
     pub fn with_pattern(mut self, pattern: impl Into<String>) -> Self {
-        self.patterns.push(pattern.into());
+        let pat = pattern.into();
+        if let Ok(re) = Regex::new(&pat) {
+            self.compiled_patterns.push(re);
+        }
+        self.patterns.push(pat);
         self
     }
 
     pub fn with_sensitive_key(mut self, key: impl Into<String>) -> Self {
-        self.sensitive_keys.push(key.into());
+        let key = key.into();
+        self.lowered_sensitive_keys.push(key.to_lowercase());
+        self.sensitive_keys.push(key);
         self
+    }
+
+    /// Ensure compiled state is populated (call after deserialization).
+    pub fn ensure_compiled(&mut self) {
+        if self.compiled_patterns.is_empty() && !self.patterns.is_empty() {
+            self.compiled_patterns = self
+                .patterns
+                .iter()
+                .filter_map(|p| Regex::new(p).ok())
+                .collect();
+        }
+        if self.lowered_sensitive_keys.is_empty() && !self.sensitive_keys.is_empty() {
+            self.lowered_sensitive_keys = self
+                .sensitive_keys
+                .iter()
+                .map(|k| k.to_lowercase())
+                .collect();
+        }
     }
 
     /// Execute redaction on a request.
@@ -257,10 +292,16 @@ impl RedactAction {
         match value {
             Value::String(s) => {
                 let mut redacted = s;
-                // Apply pattern redaction
-                for pattern in &self.patterns {
-                    if let Ok(regex) = Regex::new(pattern) {
+                // Use pre-compiled patterns if available, fall back to raw patterns
+                if !self.compiled_patterns.is_empty() {
+                    for regex in &self.compiled_patterns {
                         redacted = regex.replace_all(&redacted, &self.replacement).to_string();
+                    }
+                } else {
+                    for pattern in &self.patterns {
+                        if let Ok(regex) = Regex::new(pattern) {
+                            redacted = regex.replace_all(&redacted, &self.replacement).to_string();
+                        }
                     }
                 }
                 Value::String(redacted)
@@ -269,7 +310,6 @@ impl RedactAction {
                 let redacted_map: serde_json::Map<String, Value> = map
                     .into_iter()
                     .map(|(k, v)| {
-                        // Check if key indicates sensitive data
                         let is_sensitive =
                             self.is_sensitive_key(&k) || self.fields.iter().any(|f| f == &k);
 
@@ -292,9 +332,16 @@ impl RedactAction {
 
     fn is_sensitive_key(&self, key: &str) -> bool {
         let key_lower = key.to_lowercase();
-        self.sensitive_keys
-            .iter()
-            .any(|k| key_lower.contains(&k.to_lowercase()))
+        // Use pre-lowered keys if available, fall back to runtime lowering
+        if !self.lowered_sensitive_keys.is_empty() {
+            self.lowered_sensitive_keys
+                .iter()
+                .any(|k| key_lower.contains(k.as_str()))
+        } else {
+            self.sensitive_keys
+                .iter()
+                .any(|k| key_lower.contains(&k.to_lowercase()))
+        }
     }
 }
 
@@ -377,8 +424,11 @@ impl RateLimitAction {
 }
 
 /// Rate limiter state.
+///
+/// Uses DashMap with per-bucket Mutex for fine-grained locking.
+/// Each user/key gets its own lock, eliminating contention between unrelated keys.
 pub struct RateLimiter {
-    buckets: RwLock<HashMap<String, TokenBucket>>,
+    buckets: DashMap<String, Mutex<TokenBucket>>,
     config: RateLimitAction,
 }
 
@@ -392,7 +442,7 @@ struct TokenBucket {
 impl RateLimiter {
     pub fn new(config: RateLimitAction) -> Self {
         Self {
-            buckets: RwLock::new(HashMap::new()),
+            buckets: DashMap::new(),
             config,
         }
     }
@@ -400,14 +450,17 @@ impl RateLimiter {
     /// Check if request should be allowed.
     pub async fn check(&self, ctx: &InspectionContext) -> ActionResult {
         let key = self.config.get_key(ctx);
-        let mut buckets = self.buckets.write().await;
 
-        let bucket = buckets.entry(key).or_insert_with(|| TokenBucket {
-            tokens: self.config.max_requests as f64,
-            last_update: Instant::now(),
-            max_tokens: self.config.max_requests as f64,
-            refill_rate: self.config.max_requests as f64 / self.config.window.as_secs_f64(),
+        let entry = self.buckets.entry(key).or_insert_with(|| {
+            Mutex::new(TokenBucket {
+                tokens: self.config.max_requests as f64,
+                last_update: Instant::now(),
+                max_tokens: self.config.max_requests as f64,
+                refill_rate: self.config.max_requests as f64 / self.config.window.as_secs_f64(),
+            })
         });
+
+        let mut bucket = entry.value().lock().unwrap_or_else(|p| p.into_inner());
 
         // Refill tokens
         let now = Instant::now();

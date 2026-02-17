@@ -5,7 +5,6 @@
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
 
 /// Trait for matching patterns against values.
 pub trait PatternMatcher: Send + Sync {
@@ -100,13 +99,28 @@ pub enum ToolMatcher {
     /// Match exact tool name
     Exact { name: String },
     /// Match tool name with glob pattern (e.g., "github:*", "*:delete_*")
-    Glob { pattern: String },
+    Glob {
+        pattern: String,
+        /// Pre-compiled regex (populated on first use, skipped by serde)
+        #[serde(skip)]
+        compiled: Option<regex::Regex>,
+    },
     /// Match tool name with regex
-    Regex { pattern: String },
+    Regex {
+        pattern: String,
+        /// Pre-compiled regex (populated on first use, skipped by serde)
+        #[serde(skip)]
+        compiled: Option<regex::Regex>,
+    },
     /// Match any tool from specific server
     Server { server_id: String },
     /// Match specific tools from any server
-    Tool { tool_name: String },
+    Tool {
+        tool_name: String,
+        /// Pre-computed ":name" suffix for matching
+        #[serde(skip)]
+        suffix: Option<String>,
+    },
     /// Match any of the given tools
     AnyOf { tools: Vec<String> },
     /// Match all tools
@@ -119,18 +133,18 @@ impl ToolMatcher {
         Self::Exact { name: name.into() }
     }
 
-    /// Create a glob pattern match.
+    /// Create a glob pattern match (pre-compiles the regex).
     pub fn glob(pattern: impl Into<String>) -> Self {
-        Self::Glob {
-            pattern: pattern.into(),
-        }
+        let pattern = pattern.into();
+        let compiled = GlobMatcher::new(&pattern).ok().map(|m| m.regex);
+        Self::Glob { pattern, compiled }
     }
 
-    /// Create a regex match.
+    /// Create a regex match (pre-compiles the regex).
     pub fn regex(pattern: impl Into<String>) -> Self {
-        Self::Regex {
-            pattern: pattern.into(),
-        }
+        let pattern = pattern.into();
+        let compiled = Regex::new(&pattern).ok();
+        Self::Regex { pattern, compiled }
     }
 
     /// Match all tools from a server.
@@ -142,9 +156,9 @@ impl ToolMatcher {
 
     /// Match a specific tool from any server.
     pub fn tool(tool_name: impl Into<String>) -> Self {
-        Self::Tool {
-            tool_name: tool_name.into(),
-        }
+        let tool_name = tool_name.into();
+        let suffix = Some(format!(":{}", tool_name));
+        Self::Tool { tool_name, suffix }
     }
 
     /// Match any of the given tools.
@@ -157,21 +171,70 @@ impl ToolMatcher {
         Self::All
     }
 
+    /// Ensure compiled regex fields are populated (for deserialized instances).
+    pub fn ensure_compiled(&mut self) {
+        match self {
+            Self::Glob {
+                pattern, compiled, ..
+            } if compiled.is_none() => {
+                *compiled = GlobMatcher::new(pattern).ok().map(|m| m.regex);
+            }
+            Self::Regex {
+                pattern, compiled, ..
+            } if compiled.is_none() => {
+                *compiled = Regex::new(pattern).ok();
+            }
+            Self::Tool {
+                tool_name, suffix, ..
+            } if suffix.is_none() => {
+                *suffix = Some(format!(":{}", tool_name));
+            }
+            _ => {}
+        }
+    }
+
     /// Check if this matcher matches the given tool name.
     pub fn matches(&self, tool_name: &str) -> bool {
         match self {
             Self::Exact { name } => tool_name == name,
-            Self::Glob { pattern } => GlobMatcher::new(pattern)
-                .map(|m| m.matches(tool_name))
-                .unwrap_or(false),
-            Self::Regex { pattern } => RegexMatcher::new(pattern)
-                .map(|m| m.matches(tool_name))
-                .unwrap_or(false),
+            Self::Glob {
+                compiled, pattern, ..
+            } => {
+                if let Some(re) = compiled {
+                    re.is_match(tool_name)
+                } else {
+                    // Fallback for deserialized instances not yet compiled
+                    GlobMatcher::new(pattern)
+                        .map(|m| m.matches(tool_name))
+                        .unwrap_or(false)
+                }
+            }
+            Self::Regex {
+                compiled, pattern, ..
+            } => {
+                if let Some(re) = compiled {
+                    re.is_match(tool_name)
+                } else {
+                    RegexMatcher::new(pattern)
+                        .map(|m| m.matches(tool_name))
+                        .unwrap_or(false)
+                }
+            }
             Self::Server { server_id } => {
                 tool_name.starts_with(server_id)
-                    && tool_name.chars().nth(server_id.len()) == Some(':')
+                    && tool_name.as_bytes().get(server_id.len()) == Some(&b':')
             }
-            Self::Tool { tool_name: name } => tool_name.ends_with(&format!(":{}", name)),
+            Self::Tool {
+                suffix,
+                tool_name: name,
+                ..
+            } => {
+                if let Some(suf) = suffix {
+                    tool_name.ends_with(suf.as_str())
+                } else {
+                    tool_name.ends_with(&format!(":{}", name))
+                }
+            }
             Self::AnyOf { tools } => tools.iter().any(|t| tool_name == t),
             Self::All => true,
         }
@@ -262,13 +325,16 @@ impl RoleMatcher {
     }
 
     /// Check if this matcher matches the given roles.
+    ///
+    /// Uses linear search which is faster than HashSet for typical role counts (<10).
     pub fn matches(&self, user_roles: &[String]) -> bool {
-        let role_set: HashSet<_> = user_roles.iter().collect();
         match self {
-            Self::HasRole { role } => role_set.contains(role),
-            Self::HasAnyRole { roles } => roles.iter().any(|r| role_set.contains(r)),
-            Self::HasAllRoles { roles } => roles.iter().all(|r| role_set.contains(r)),
-            Self::NotRole { role } => !role_set.contains(role),
+            Self::HasRole { role } => user_roles.iter().any(|r| r == role),
+            Self::HasAnyRole { roles } => roles.iter().any(|r| user_roles.iter().any(|ur| ur == r)),
+            Self::HasAllRoles { roles } => {
+                roles.iter().all(|r| user_roles.iter().any(|ur| ur == r))
+            }
+            Self::NotRole { role } => !user_roles.iter().any(|r| r == role),
             Self::Any => true,
         }
     }
@@ -285,7 +351,12 @@ pub enum ArgumentMatcher {
     /// Match if argument at path contains string
     PathContains { path: String, substring: String },
     /// Match if argument at path matches regex
-    PathMatches { path: String, pattern: String },
+    PathMatches {
+        path: String,
+        pattern: String,
+        #[serde(skip)]
+        compiled: Option<regex::Regex>,
+    },
     /// Match if any argument contains string
     ContainsString { substring: String },
     /// Match if arguments size exceeds limit
@@ -314,9 +385,12 @@ impl ArgumentMatcher {
     }
 
     pub fn path_matches(path: impl Into<String>, pattern: impl Into<String>) -> Self {
+        let pattern = pattern.into();
+        let compiled = Regex::new(&pattern).ok();
         Self::PathMatches {
             path: path.into(),
-            pattern: pattern.into(),
+            pattern,
+            compiled,
         }
     }
 
@@ -345,11 +419,20 @@ impl ArgumentMatcher {
                 .and_then(|v| v.as_str())
                 .map(|s| s.contains(substring))
                 .unwrap_or(false),
-            Self::PathMatches { path, pattern } => {
+            Self::PathMatches {
+                path,
+                compiled,
+                pattern,
+                ..
+            } => {
                 if let Some(value) = Self::get_path(args, path).and_then(|v| v.as_str()) {
-                    RegexMatcher::new(pattern)
-                        .map(|m| m.matches(value))
-                        .unwrap_or(false)
+                    if let Some(re) = compiled {
+                        re.is_match(value)
+                    } else {
+                        RegexMatcher::new(pattern)
+                            .map(|m| m.matches(value))
+                            .unwrap_or(false)
+                    }
                 } else {
                     false
                 }
@@ -392,7 +475,11 @@ pub enum SubjectMatcher {
     /// Match exact subject
     Exact { subject: String },
     /// Match subject with glob pattern
-    Glob { pattern: String },
+    Glob {
+        pattern: String,
+        #[serde(skip)]
+        compiled: Option<regex::Regex>,
+    },
     /// Match subject domain (e.g., "@example.com")
     Domain { domain: String },
     /// Match any of the given subjects
@@ -409,9 +496,9 @@ impl SubjectMatcher {
     }
 
     pub fn glob(pattern: impl Into<String>) -> Self {
-        Self::Glob {
-            pattern: pattern.into(),
-        }
+        let pattern = pattern.into();
+        let compiled = GlobMatcher::new(&pattern).ok().map(|m| m.regex);
+        Self::Glob { pattern, compiled }
     }
 
     pub fn domain(domain: impl Into<String>) -> Self {
@@ -428,13 +515,33 @@ impl SubjectMatcher {
         Self::All
     }
 
+    /// Ensure compiled regex fields are populated (for deserialized instances).
+    pub fn ensure_compiled(&mut self) {
+        if let Self::Glob {
+            pattern, compiled, ..
+        } = self
+        {
+            if compiled.is_none() {
+                *compiled = GlobMatcher::new(pattern).ok().map(|m| m.regex);
+            }
+        }
+    }
+
     /// Check if this matcher matches the given subject.
     pub fn matches(&self, subject: &str) -> bool {
         match self {
             Self::Exact { subject: s } => subject == s,
-            Self::Glob { pattern } => GlobMatcher::new(pattern)
-                .map(|m| m.matches(subject))
-                .unwrap_or(false),
+            Self::Glob {
+                compiled, pattern, ..
+            } => {
+                if let Some(re) = compiled {
+                    re.is_match(subject)
+                } else {
+                    GlobMatcher::new(pattern)
+                        .map(|m| m.matches(subject))
+                        .unwrap_or(false)
+                }
+            }
             Self::Domain { domain } => subject.ends_with(domain),
             Self::AnyOf { subjects } => subjects.iter().any(|s| subject == s),
             Self::All => true,

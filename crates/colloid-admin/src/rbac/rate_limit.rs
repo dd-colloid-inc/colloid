@@ -1,7 +1,6 @@
 //! Token bucket rate limiter.
 
-use std::collections::HashMap;
-use std::sync::Mutex;
+use dashmap::DashMap;
 use std::time::{Duration, Instant};
 
 /// Rate limiter configuration.
@@ -26,29 +25,28 @@ struct Bucket {
 }
 
 /// Token bucket rate limiter.
+///
+/// Uses DashMap for per-key sharded locking instead of a global Mutex,
+/// eliminating contention between unrelated users.
 pub struct RateLimiter {
     config: RateLimitConfig,
-    buckets: Mutex<HashMap<String, Bucket>>,
+    buckets: DashMap<String, Bucket>,
 }
 
 impl RateLimiter {
     pub fn new(config: RateLimitConfig) -> Self {
         Self {
             config,
-            buckets: Mutex::new(HashMap::new()),
+            buckets: DashMap::new(),
         }
     }
 
     /// Check if request is allowed for the given key.
     pub fn check(&self, key: &str) -> bool {
-        let mut buckets = match self.buckets.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
         let now = Instant::now();
         let rate = self.config.requests_per_minute as f64 / 60.0;
 
-        let bucket = buckets.entry(key.to_string()).or_insert(Bucket {
+        let mut bucket = self.buckets.entry(key.to_string()).or_insert(Bucket {
             tokens: self.config.burst as f64,
             last_update: now,
         });
@@ -69,13 +67,9 @@ impl RateLimiter {
 
     /// Get time until next token is available.
     pub fn retry_after(&self, key: &str) -> Duration {
-        let buckets = match self.buckets.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
         let rate = self.config.requests_per_minute as f64 / 60.0;
 
-        if let Some(bucket) = buckets.get(key) {
+        if let Some(bucket) = self.buckets.get(key) {
             if bucket.tokens < 1.0 {
                 let needed = 1.0 - bucket.tokens;
                 return Duration::from_secs_f64(needed / rate);

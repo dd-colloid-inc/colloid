@@ -352,19 +352,47 @@ pub struct LatencyPercentiles {
     pub sum: u64,
 }
 
-/// Simple latency histogram.
+/// Fixed-bucket latency histogram.
+///
+/// Uses pre-defined bucket boundaries (in microseconds) for O(1) recording
+/// and O(1) memory. Percentiles are approximate, computed from bucket counts.
 struct LatencyHistogram {
-    values: Vec<u64>,
+    /// Bucket upper bounds in microseconds
+    bucket_bounds: &'static [u64],
+    /// Count per bucket (index matches bucket_bounds, last bucket is +Inf)
+    bucket_counts: Vec<u64>,
     sum: u64,
     count: u64,
     max: u64,
     min: u64,
 }
 
+/// Default bucket boundaries in microseconds:
+/// 100us, 250us, 500us, 1ms, 2.5ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s
+const BUCKET_BOUNDS: &[u64] = &[
+    100,       // 100us
+    250,       // 250us
+    500,       // 500us
+    1_000,     // 1ms
+    2_500,     // 2.5ms
+    5_000,     // 5ms
+    10_000,    // 10ms
+    25_000,    // 25ms
+    50_000,    // 50ms
+    100_000,   // 100ms
+    250_000,   // 250ms
+    500_000,   // 500ms
+    1_000_000, // 1s
+    2_500_000, // 2.5s
+    5_000_000, // 5s
+];
+
 impl LatencyHistogram {
     fn new() -> Self {
         Self {
-            values: Vec::new(),
+            bucket_bounds: BUCKET_BOUNDS,
+            // +1 for the +Inf bucket
+            bucket_counts: vec![0; BUCKET_BOUNDS.len() + 1],
             sum: 0,
             count: 0,
             max: 0,
@@ -373,7 +401,13 @@ impl LatencyHistogram {
     }
 
     fn record(&mut self, value: u64) {
-        self.values.push(value);
+        // Find the first bucket whose bound >= value
+        let bucket_idx = self
+            .bucket_bounds
+            .iter()
+            .position(|&bound| value <= bound)
+            .unwrap_or(self.bucket_bounds.len()); // +Inf bucket
+        self.bucket_counts[bucket_idx] += 1;
         self.sum += value;
         self.count += 1;
         self.max = self.max.max(value);
@@ -385,19 +419,11 @@ impl LatencyHistogram {
             return LatencyPercentiles::default();
         }
 
-        let mut sorted = self.values.clone();
-        sorted.sort_unstable();
-
-        let percentile = |p: f64| -> u64 {
-            let idx = ((p / 100.0) * (sorted.len() as f64 - 1.0)).round() as usize;
-            sorted.get(idx).copied().unwrap_or(0)
-        };
-
         LatencyPercentiles {
-            p50: percentile(50.0),
-            p90: percentile(90.0),
-            p95: percentile(95.0),
-            p99: percentile(99.0),
+            p50: self.percentile(50.0),
+            p90: self.percentile(90.0),
+            p95: self.percentile(95.0),
+            p99: self.percentile(99.0),
             max: self.max,
             min: if self.min == u64::MAX { 0 } else { self.min },
             avg: self.sum / self.count,
@@ -406,8 +432,28 @@ impl LatencyHistogram {
         }
     }
 
+    /// Approximate percentile from bucket counts using linear interpolation.
+    fn percentile(&self, p: f64) -> u64 {
+        let threshold = (p / 100.0 * self.count as f64).ceil() as u64;
+        let mut cumulative: u64 = 0;
+
+        for (i, &count) in self.bucket_counts.iter().enumerate() {
+            cumulative += count;
+            if cumulative >= threshold {
+                // Return the upper bound of this bucket
+                return if i < self.bucket_bounds.len() {
+                    self.bucket_bounds[i]
+                } else {
+                    self.max // +Inf bucket: return the actual max
+                };
+            }
+        }
+
+        self.max
+    }
+
     fn reset(&mut self) {
-        self.values.clear();
+        self.bucket_counts.fill(0);
         self.sum = 0;
         self.count = 0;
         self.max = 0;

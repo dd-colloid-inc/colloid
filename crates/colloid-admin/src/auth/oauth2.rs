@@ -388,7 +388,11 @@ impl TokenIntrospection {
             .map(|s| s.trim_start_matches("role:").to_string())
             .collect();
 
-        Some(Identity { subject, roles })
+        Some(Identity {
+            subject,
+            roles,
+            auth_method: "oauth2".to_string(),
+        })
     }
 }
 

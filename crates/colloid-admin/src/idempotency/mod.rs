@@ -64,6 +64,11 @@ impl IdempotencyStore {
         // Cleanup if we're at capacity
         if self.cache.len() >= self.config.max_entries {
             self.cleanup_expired();
+
+            // If still at capacity after removing expired, evict oldest 10%
+            if self.cache.len() >= self.config.max_entries {
+                self.evict_oldest();
+            }
         }
 
         self.cache.insert(
@@ -84,6 +89,26 @@ impl IdempotencyStore {
     pub fn cleanup_expired(&self) {
         self.cache
             .retain(|_, entry| entry.created_at.elapsed() < self.config.ttl);
+    }
+
+    /// Evict oldest 10% of entries when cache is full and no entries are expired.
+    fn evict_oldest(&self) {
+        let evict_count = (self.config.max_entries / 10).max(1);
+
+        // Collect entries with their ages
+        let mut entries: Vec<(String, Instant)> = self
+            .cache
+            .iter()
+            .map(|entry| (entry.key().clone(), entry.value().created_at))
+            .collect();
+
+        // Sort by creation time (oldest first)
+        entries.sort_by_key(|(_, created_at)| *created_at);
+
+        // Remove the oldest entries
+        for (key, _) in entries.into_iter().take(evict_count) {
+            self.cache.remove(&key);
+        }
     }
 
     /// Get the current number of cached entries.
@@ -181,6 +206,27 @@ mod tests {
         store.cleanup_expired();
 
         assert_eq!(store.len(), 0);
+    }
+
+    #[test]
+    fn test_eviction_when_full() {
+        let store = IdempotencyStore::new(IdempotencyConfig {
+            ttl: Duration::from_secs(300), // Long TTL so nothing expires
+            max_entries: 10,
+        });
+
+        // Fill to capacity
+        for i in 0..10 {
+            store.set(format!("key{}", i), make_response(i));
+        }
+        assert_eq!(store.len(), 10);
+
+        // Adding one more should trigger eviction of oldest 10% (1 entry) + insert
+        store.set("key_new".to_string(), make_response(99));
+        // Should have evicted 1 oldest entry and added new one = 10
+        assert!(store.len() <= 10);
+        // The new key should be present
+        assert!(store.get("key_new").is_some());
     }
 
     #[test]

@@ -2,10 +2,9 @@
 //!
 //! The engine is the main entry point for MCP call inspection.
 
-use std::collections::HashMap;
+use dashmap::DashMap;
 use std::sync::Arc;
 use std::time::Instant;
-use tokio::sync::RwLock;
 
 use super::actions::{ActionResult, InspectionAction, RateLimiter};
 use super::config::{InspectionConfig, MatchCondition};
@@ -32,8 +31,8 @@ pub struct InspectionEngine {
     enabled: bool,
     /// Inspection policies (sorted by priority)
     policies: Vec<InspectionPolicy>,
-    /// Rate limiters by policy name
-    rate_limiters: RwLock<HashMap<String, Arc<RateLimiter>>>,
+    /// Rate limiters by policy name (DashMap for lock-free reads on cache hit)
+    rate_limiters: DashMap<String, Arc<RateLimiter>>,
     /// Inspection logger
     logger: Arc<InspectionLogger>,
     /// Inspection metrics
@@ -46,7 +45,7 @@ impl InspectionEngine {
         Self {
             enabled: true,
             policies: Vec::new(),
-            rate_limiters: RwLock::new(HashMap::new()),
+            rate_limiters: DashMap::new(),
             logger: Arc::new(InspectionLogger::default()),
             metrics: Arc::new(InspectionMetrics::new()),
         }
@@ -293,9 +292,7 @@ impl InspectionEngine {
                     .await;
 
                 // Get or create rate limiter
-                let limiter = self
-                    .get_or_create_rate_limiter(policy_name, rate_limit)
-                    .await;
+                let limiter = self.get_or_create_rate_limiter(policy_name, rate_limit);
                 let result = limiter.check(ctx).await;
 
                 if matches!(result, ActionResult::Block(_)) {
@@ -345,20 +342,17 @@ impl InspectionEngine {
     }
 
     /// Get or create a rate limiter for a policy.
-    async fn get_or_create_rate_limiter(
+    ///
+    /// Uses DashMap entry API for lock-free reads on cache hit.
+    fn get_or_create_rate_limiter(
         &self,
         policy_name: &str,
         config: &super::actions::RateLimitAction,
     ) -> Arc<RateLimiter> {
-        let mut limiters = self.rate_limiters.write().await;
-
-        if let Some(limiter) = limiters.get(policy_name) {
-            return limiter.clone();
-        }
-
-        let limiter = Arc::new(RateLimiter::new(config.clone()));
-        limiters.insert(policy_name.to_string(), limiter.clone());
-        limiter
+        self.rate_limiters
+            .entry(policy_name.to_string())
+            .or_insert_with(|| Arc::new(RateLimiter::new(config.clone())))
+            .clone()
     }
 
     /// Extract tool name from request.

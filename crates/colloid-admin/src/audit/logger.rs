@@ -1,8 +1,8 @@
 //! Audit logging for Colloid.
 
 use serde::Serialize;
-use std::sync::mpsc::{self, Sender};
 use std::time::SystemTime;
+use tokio::sync::mpsc;
 
 /// Audit event types.
 #[derive(Debug, Clone, Serialize)]
@@ -38,16 +38,16 @@ pub struct AuditEvent {
 
 /// Audit logger.
 pub struct AuditLogger {
-    sender: Sender<AuditEvent>,
+    sender: mpsc::Sender<AuditEvent>,
 }
 
 impl AuditLogger {
     pub fn new() -> Self {
-        let (sender, receiver) = mpsc::channel::<AuditEvent>();
+        let (sender, mut receiver) = mpsc::channel::<AuditEvent>(1024);
 
-        // Background thread to process audit events
-        std::thread::spawn(move || {
-            while let Ok(event) = receiver.recv() {
+        // Background task to process audit events
+        tokio::spawn(async move {
+            while let Some(event) = receiver.recv().await {
                 // In production, write to file/database/external service
                 if let Ok(json) = serde_json::to_string(&event) {
                     tracing::info!(target: "audit", "{}", json);
@@ -60,7 +60,7 @@ impl AuditLogger {
 
     /// Log an audit event.
     pub fn log(&self, event: AuditEvent) {
-        let _ = self.sender.send(event);
+        let _ = self.sender.try_send(event);
     }
 
     /// Log a tool call.

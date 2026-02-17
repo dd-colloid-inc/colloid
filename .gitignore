@@ -32,6 +32,7 @@ coverage/
 
 # Documentation build
 /doc/
+.tmp/
 
 # Kubernetes
 *.kubeconfig

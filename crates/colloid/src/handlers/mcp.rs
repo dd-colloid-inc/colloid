@@ -13,9 +13,13 @@ use colloid_core::{
     error_codes, CallToolParams, InspectionContext, InspectionResult, JsonRpcError, JsonRpcRequest,
     JsonRpcResponse, ListToolsResult, Tool,
 };
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
 use crate::AppState;
+
+/// Monotonic counter for generating unique JSON-RPC request IDs to backend servers.
+static NEXT_REQUEST_ID: AtomicI64 = AtomicI64::new(1);
 
 /// Header name for idempotency key.
 const IDEMPOTENCY_KEY_HEADER: &str = "x-idempotency-key";
@@ -39,11 +43,11 @@ pub async fn mcp_handler(
 
     let metrics = RequestMetrics::start(&request.method).with_subject(&identity.subject);
 
-    // Check idempotency key
+    // Check idempotency key — scoped per user to prevent cross-user cache poisoning
     let idempotency_key = headers
         .get(IDEMPOTENCY_KEY_HEADER)
         .and_then(|v| v.to_str().ok())
-        .map(String::from);
+        .map(|k| format!("{}:{}", identity.subject, k));
 
     // Return cached response if idempotency key exists
     if let Some(ref key) = idempotency_key {
@@ -55,7 +59,9 @@ pub async fn mcp_handler(
         }
     }
 
-    if !state.rate_limiter.check(&identity.subject) {
+    // Namespace rate limiter key per auth method to prevent cross-method bucket sharing
+    let rate_key = format!("{}:{}", identity.auth_method, identity.subject);
+    if !state.rate_limiter.check(&rate_key) {
         RateLimiterMetrics::record_rejection(&identity.subject);
         let response = JsonRpcResponse::error(
             request.id.clone(),
@@ -81,8 +87,9 @@ pub async fn mcp_handler(
         })
         .flatten();
 
+    // Use "http" as session_id for non-SSE requests (SSE handler manages its own sessions)
     let mut inspection_ctx =
-        InspectionContext::new(request_id.clone(), identity.subject.clone(), request_id)
+        InspectionContext::new(request_id, identity.subject.clone(), "http".to_string())
             .with_roles(identity.roles.clone());
 
     if let Some(name) = tool_name {
@@ -119,8 +126,14 @@ pub async fn mcp_handler(
             // Request passed inspection
         }
         Err(e) => {
-            tracing::error!(error = %e, "Inspection error");
-            // On inspection error, continue with request (fail-open)
+            tracing::error!(error = %e, "Inspection error - failing closed");
+            let response = JsonRpcResponse::error(
+                request.id.clone(),
+                JsonRpcError::new(error_codes::INTERNAL_ERROR, "Request processing error"),
+            );
+            inc_requests_error();
+            metrics.record_failure(error_codes::INTERNAL_ERROR, "Inspection error");
+            return Ok(Json(response));
         }
     }
 
@@ -177,35 +190,31 @@ fn handle_initialize(request: &JsonRpcRequest) -> JsonRpcResponse {
 }
 
 async fn handle_tools_list(state: &AppState, request: &JsonRpcRequest) -> JsonRpcResponse {
-    let mut aggregated_tools = Vec::new();
+    let server_ids = state.servers.list();
 
-    for server_id in state.servers.list() {
-        if let Some(server) = state.servers.get(&server_id) {
-            // Send tools/list request to the server
-            let list_request = JsonRpcRequest::new(1i64, "tools/list");
+    // Fan out tools/list requests to all servers in parallel
+    let mut join_set = tokio::task::JoinSet::new();
 
-            match server.transport.send(&list_request).await {
-                Ok(_) => {
-                    if let Ok(response) = server.transport.receive().await {
-                        // Parse tools from response
-                        if let Some(result) = response.result {
-                            if let Ok(tools_result) =
-                                serde_json::from_value::<ListToolsResult>(result)
-                            {
-                                // Namespace each tool with server_id prefix
-                                for tool in tools_result.tools {
-                                    let namespaced_tool = Tool {
-                                        name: state
-                                            .tool_router
-                                            .namespace_tool(&server_id, &tool.name),
-                                        description: tool.description,
-                                        input_schema: tool.input_schema,
-                                    };
-                                    aggregated_tools.push(namespaced_tool);
-                                }
-                            }
-                        }
-                    }
+    for server_id in server_ids {
+        let server = state.servers.get(&server_id);
+        join_set.spawn(async move {
+            let server = match server {
+                Some(s) => s,
+                None => return (server_id, Vec::new()),
+            };
+            let list_request = JsonRpcRequest::new(
+                NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed),
+                "tools/list",
+            );
+
+            match server.transport.request(&list_request).await {
+                Ok(response) => {
+                    let tools = response
+                        .result
+                        .and_then(|r| serde_json::from_value::<ListToolsResult>(r).ok())
+                        .map(|lr| lr.tools)
+                        .unwrap_or_default();
+                    (server_id, tools)
                 }
                 Err(e) => {
                     tracing::warn!(
@@ -213,7 +222,22 @@ async fn handle_tools_list(state: &AppState, request: &JsonRpcRequest) -> JsonRp
                         error = %e,
                         "Failed to fetch tools from server"
                     );
+                    (server_id, Vec::new())
                 }
+            }
+        });
+    }
+
+    // Collect results and namespace tools
+    let mut aggregated_tools = Vec::new();
+    while let Some(result) = join_set.join_next().await {
+        if let Ok((server_id, tools)) = result {
+            for tool in tools {
+                aggregated_tools.push(Tool {
+                    name: state.tool_router.namespace_tool(&server_id, &tool.name),
+                    description: tool.description,
+                    input_schema: tool.input_schema,
+                });
             }
         }
     }
@@ -320,46 +344,31 @@ pub async fn handle_tools_call(
         }
     };
 
-    let call_request = JsonRpcRequest::new(1i64, "tools/call").with_params(serde_json::json!({
+    let call_request = JsonRpcRequest::new(
+        NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed),
+        "tools/call",
+    )
+    .with_params(serde_json::json!({
         "name": tool_name,
         "arguments": params.arguments
     }));
 
     let start = std::time::Instant::now();
 
-    match server.transport.send(&call_request).await {
-        Ok(_) => match server.transport.receive().await {
-            Ok(resp) => {
-                let duration_ms = start.elapsed().as_millis() as u64;
-                tracing::info!(
-                    tool = %params.name,
-                    server_id = %server_id,
-                    duration_ms = duration_ms,
-                    "Tool call succeeded"
-                );
-                state
-                    .audit
-                    .log_tool_call(&identity.subject, &params.name, AuditOutcome::Success);
-                JsonRpcResponse::success(request.id.clone(), resp.result.unwrap_or_default())
-            }
-            Err(e) => {
-                let duration_ms = start.elapsed().as_millis() as u64;
-                tracing::error!(
-                    tool = %params.name,
-                    server_id = %server_id,
-                    duration_ms = duration_ms,
-                    error = %e,
-                    "Tool call failed - receive error"
-                );
-                state
-                    .audit
-                    .log_tool_call(&identity.subject, &params.name, AuditOutcome::Failure);
-                JsonRpcResponse::error(
-                    request.id.clone(),
-                    JsonRpcError::new(error_codes::INTERNAL_ERROR, e.to_string()),
-                )
-            }
-        },
+    match server.transport.request(&call_request).await {
+        Ok(resp) => {
+            let duration_ms = start.elapsed().as_millis() as u64;
+            tracing::info!(
+                tool = %params.name,
+                server_id = %server_id,
+                duration_ms = duration_ms,
+                "Tool call succeeded"
+            );
+            state
+                .audit
+                .log_tool_call(&identity.subject, &params.name, AuditOutcome::Success);
+            JsonRpcResponse::success(request.id.clone(), resp.result.unwrap_or_default())
+        }
         Err(e) => {
             let duration_ms = start.elapsed().as_millis() as u64;
             tracing::error!(
@@ -367,7 +376,7 @@ pub async fn handle_tools_call(
                 server_id = %server_id,
                 duration_ms = duration_ms,
                 error = %e,
-                "Tool call failed - send error"
+                "Tool call failed"
             );
             state
                 .audit

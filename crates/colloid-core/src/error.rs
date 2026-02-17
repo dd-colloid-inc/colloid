@@ -37,6 +37,9 @@ pub enum CoreError {
 
     #[error("Validation error: {0}")]
     ValidationError(String),
+
+    #[error("Workflow error: {0}")]
+    WorkflowError(String),
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;

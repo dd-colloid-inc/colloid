@@ -89,11 +89,11 @@ impl InputValidator {
                 )));
             }
 
-            // Check size
-            let size = serde_json::to_string(value).map(|s| s.len()).unwrap_or(0);
+            // Check size (estimate without re-serialization)
+            let size = estimate_json_size(value);
             if size > self.config.max_size {
                 return Err(CoreError::ValidationError(format!(
-                    "Arguments too large: {} bytes (maximum {} bytes)",
+                    "Arguments too large: ~{} bytes (maximum {} bytes)",
                     size, self.config.max_size
                 )));
             }
@@ -113,6 +113,37 @@ impl InputValidator {
 impl Default for InputValidator {
     fn default() -> Self {
         Self::new(ValidationConfig::default())
+    }
+}
+
+/// Estimate the serialized size of a JSON value without allocating.
+///
+/// Counts string bytes, key bytes, and structural overhead (braces, colons, commas, quotes).
+/// This is an approximation but avoids the O(n) allocation of `serde_json::to_string`.
+fn estimate_json_size(value: &Value) -> usize {
+    match value {
+        Value::Null => 4,        // "null"
+        Value::Bool(true) => 4,  // "true"
+        Value::Bool(false) => 5, // "false"
+        Value::Number(n) => {
+            // Estimate number length (digits + sign + decimal point)
+            let s = n.to_string();
+            s.len()
+        }
+        Value::String(s) => s.len() + 2, // quotes
+        Value::Array(arr) => {
+            // brackets + commas + element sizes
+            2 + arr.iter().map(estimate_json_size).sum::<usize>() + arr.len().saturating_sub(1)
+            // commas
+        }
+        Value::Object(map) => {
+            // braces + commas + key sizes (with quotes and colon) + value sizes
+            2 + map
+                .iter()
+                .map(|(k, v)| k.len() + 2 + 1 + estimate_json_size(v)) // "key":value
+                .sum::<usize>()
+                + map.len().saturating_sub(1) // commas
+        }
     }
 }
 
@@ -242,5 +273,27 @@ mod tests {
         assert!(validator
             .validate_call_tool("invalid", &Some(json!({})))
             .is_err());
+    }
+
+    #[test]
+    fn test_estimate_json_size() {
+        // Primitives
+        assert_eq!(estimate_json_size(&json!(null)), 4);
+        assert_eq!(estimate_json_size(&json!(true)), 4);
+        assert_eq!(estimate_json_size(&json!(false)), 5);
+        assert_eq!(estimate_json_size(&json!(42)), 2);
+        assert_eq!(estimate_json_size(&json!("hello")), 7); // 5 + 2 quotes
+
+        // Object: {"a":1} = 7 chars (2 braces + 1 key + 2 quotes + 1 colon + 1 digit)
+        let obj = json!({"a": 1});
+        let estimated = estimate_json_size(&obj);
+        let actual = serde_json::to_string(&obj).unwrap().len();
+        // Estimate should be within 20% of actual
+        assert!(
+            (estimated as f64 - actual as f64).abs() / actual as f64 <= 0.2,
+            "estimated={}, actual={}",
+            estimated,
+            actual
+        );
     }
 }

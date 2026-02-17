@@ -104,9 +104,11 @@ fn validate_url_for_ssrf(url: &str, allow_private: bool) -> Result<Url> {
                 }
             }
             Err(e) => {
-                // DNS resolution failed - this could be a temporary issue or invalid hostname
-                tracing::warn!(host = %host, error = %e, "Failed to resolve hostname for SSRF check");
-                // In strict mode, we'd reject. For now, log and allow (can be made stricter)
+                // DNS resolution failed — fail closed to prevent SSRF via DNS rebinding
+                return Err(ServerError::Config(format!(
+                    "SSRF protection: failed to resolve hostname '{}': {}",
+                    host, e
+                )));
             }
         }
     }
@@ -338,6 +340,15 @@ mod tests {
         // Public IPs should be allowed
         assert!(validate_url_for_ssrf("http://8.8.8.8:3001", false).is_ok());
         assert!(validate_url_for_ssrf("https://8.8.8.8:443", false).is_ok());
+    }
+
+    #[test]
+    fn test_ssrf_blocks_unresolvable_hostname() {
+        // DNS failure should fail closed
+        let result = validate_url_for_ssrf("http://this-host-does-not-exist.invalid:3001", false);
+        assert!(result.is_err());
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("SSRF protection"));
     }
 
     #[test]

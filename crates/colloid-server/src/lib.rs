@@ -19,5 +19,6 @@ pub use runtime::{
     RemoteConfig, RemoteRuntime,
 };
 pub use secrets::{
-    EnvProvider, FileProvider, MemoryProvider, SecretProvider, SecretStore, VaultProvider, KEY_SIZE,
+    validate_secret_path, EnvProvider, FileProvider, MemoryProvider, SecretProvider, SecretStore,
+    VaultProvider, KEY_SIZE,
 };

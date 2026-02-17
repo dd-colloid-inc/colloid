@@ -5,6 +5,10 @@ use colloid_core::{
     error_codes, execution_order, JsonRpcError, JsonRpcRequest, JsonRpcResponse, Workflow,
     WorkflowContext,
 };
+use std::sync::atomic::{AtomicI64, Ordering};
+
+/// Monotonic counter for generating unique JSON-RPC request IDs to backend servers.
+static NEXT_REQUEST_ID: AtomicI64 = AtomicI64::new(1);
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -203,7 +207,18 @@ pub async fn handle_workflows_execute(
     let mut workflow_error: Option<String> = None;
 
     // Get execution order (batches of steps that can run in parallel)
-    let execution_batches = execution_order(&workflow.steps);
+    let execution_batches = match execution_order(&workflow.steps) {
+        Ok(batches) => batches,
+        Err(e) => {
+            return JsonRpcResponse::error(
+                request.id.clone(),
+                JsonRpcError::new(
+                    error_codes::INVALID_PARAMS,
+                    format!("Invalid workflow definition: {}", e),
+                ),
+            )
+        }
+    };
 
     for batch in execution_batches {
         // Execute batch (could be parallelized with tokio::join_all)
@@ -224,11 +239,14 @@ pub async fn handle_workflows_execute(
                 ctx.interpolate_value(&serde_json::to_value(&step.inputs).unwrap_or_default());
 
             // Build tool call request
-            let tool_request =
-                JsonRpcRequest::new(1i64, "tools/call").with_params(serde_json::json!({
-                    "name": step.tool,
-                    "arguments": interpolated_inputs
-                }));
+            let tool_request = JsonRpcRequest::new(
+                NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed),
+                "tools/call",
+            )
+            .with_params(serde_json::json!({
+                "name": step.tool,
+                "arguments": interpolated_inputs
+            }));
 
             // Execute tool call through the existing handler
             let tool_response = super::mcp::handle_tools_call(state, identity, &tool_request).await;

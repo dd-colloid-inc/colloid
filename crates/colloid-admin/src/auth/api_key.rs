@@ -11,6 +11,9 @@ use crate::{AdminError, Result};
 pub struct Identity {
     pub subject: String,
     pub roles: Vec<String>,
+    /// Authentication method used (e.g., "api_key", "jwt", "oauth2").
+    /// Used to namespace rate limiter buckets per auth method.
+    pub auth_method: String,
 }
 
 /// API key validator.
@@ -29,7 +32,14 @@ impl ApiKeyValidator {
 
     /// Add a valid API key.
     pub fn add_key(&mut self, key: String, subject: String, roles: Vec<String>) {
-        self.keys.insert(key, Identity { subject, roles });
+        self.keys.insert(
+            key,
+            Identity {
+                subject,
+                roles,
+                auth_method: "api_key".to_string(),
+            },
+        );
     }
 
     /// Validate an API key and return the identity.

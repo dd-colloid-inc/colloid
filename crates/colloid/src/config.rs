@@ -37,6 +37,9 @@ pub enum ConfigError {
     #[error("Invalid encryption key format (must be hex string)")]
     InvalidEncryptionKey,
 
+    #[error("Secrets enabled but no encryption key provided (set encryption_key_env or COLLOID_ENCRYPTION_KEY)")]
+    MissingEncryptionKey,
+
     #[error("IO error: {0}")]
     Io(#[from] std::io::Error),
 
@@ -127,13 +130,33 @@ impl SecretsConfig {
             return Ok(());
         }
 
-        if let Some(key) = self.get_encryption_key() {
-            if key.len() < MIN_ENCRYPTION_KEY_LENGTH {
-                return Err(ConfigError::EncryptionKeyTooShort);
+        // Warn about plaintext secrets in config file
+        if self.encryption_key.is_some() {
+            tracing::warn!(
+                "secrets.encryption_key is set directly in config — \
+                 use secrets.encryption_key_env or COLLOID_ENCRYPTION_KEY env var instead"
+            );
+        }
+        if self.vault_token.is_some() {
+            tracing::warn!(
+                "secrets.vault_token is set directly in config — \
+                 use VAULT_TOKEN env var instead"
+            );
+        }
+
+        match self.get_encryption_key() {
+            Some(key) => {
+                if key.len() < MIN_ENCRYPTION_KEY_LENGTH {
+                    return Err(ConfigError::EncryptionKeyTooShort);
+                }
+                // Validate hex format
+                if hex::decode(&key).is_err() {
+                    return Err(ConfigError::InvalidEncryptionKey);
+                }
             }
-            // Validate hex format
-            if hex::decode(&key).is_err() {
-                return Err(ConfigError::InvalidEncryptionKey);
+            None => {
+                // Encryption key is required when secrets are enabled
+                return Err(ConfigError::MissingEncryptionKey);
             }
         }
         Ok(())
@@ -486,5 +509,35 @@ mod tests {
             config.validate(),
             Err(ConfigError::EmptyCommand(_))
         ));
+    }
+
+    #[test]
+    fn test_secrets_enabled_without_key() {
+        let config = Config {
+            secrets: SecretsConfig {
+                enabled: true,
+                encryption_key: None,
+                encryption_key_env: None,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::MissingEncryptionKey)
+        ));
+    }
+
+    #[test]
+    fn test_secrets_disabled_without_key_ok() {
+        let config = Config {
+            secrets: SecretsConfig {
+                enabled: false,
+                encryption_key: None,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(config.validate().is_ok());
     }
 }

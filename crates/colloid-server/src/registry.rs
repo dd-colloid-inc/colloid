@@ -103,8 +103,7 @@ impl ServerRegistry {
             "clientInfo": { "name": "colloid", "version": env!("CARGO_PKG_VERSION") }
         }));
 
-        transport.send(&init_request).await?;
-        let _init_response = transport.receive().await?;
+        let _init_response = transport.request(&init_request).await?;
 
         // Send initialized notification (required by MCP protocol)
         let initialized_notification =

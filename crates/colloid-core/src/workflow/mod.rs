@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 
+use crate::CoreError;
+
 /// A workflow definition.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Workflow {
@@ -64,13 +66,24 @@ impl WorkflowContext {
         }
     }
 
+    /// Maximum number of interpolation iterations to prevent infinite loops.
+    const MAX_INTERPOLATIONS: usize = 100;
+
     /// Interpolate variables in a string.
     /// Supports: {{ input.field }}, {{ steps.step_id.field }}
     pub fn interpolate(&self, template: &str) -> String {
         let mut result = template.to_string();
+        let mut iterations = 0;
 
         // Simple interpolation - replace {{ var }} patterns
         while let Some(start) = result.find("{{") {
+            if iterations >= Self::MAX_INTERPOLATIONS {
+                tracing::warn!(
+                    template = %template,
+                    "Interpolation iteration limit reached, possible recursive template"
+                );
+                break;
+            }
             if let Some(end) = result[start..].find("}}") {
                 let var = result[start + 2..start + end].trim();
                 let value = self.resolve_var(var);
@@ -83,6 +96,7 @@ impl WorkflowContext {
             } else {
                 break;
             }
+            iterations += 1;
         }
         result
     }
@@ -150,7 +164,24 @@ impl WorkflowContext {
 }
 
 /// Get execution order respecting dependencies.
-pub fn execution_order(steps: &[WorkflowStep]) -> Vec<Vec<&WorkflowStep>> {
+///
+/// Returns an error if circular or missing dependencies are detected.
+pub fn execution_order(steps: &[WorkflowStep]) -> crate::Result<Vec<Vec<&WorkflowStep>>> {
+    // Collect all known step IDs for missing-dependency detection
+    let known_ids: std::collections::HashSet<&str> = steps.iter().map(|s| s.id.as_str()).collect();
+
+    // Check for references to unknown steps
+    for step in steps {
+        for dep in &step.depends_on {
+            if !known_ids.contains(dep.as_str()) {
+                return Err(CoreError::WorkflowError(format!(
+                    "Step '{}' depends on unknown step '{}'",
+                    step.id, dep
+                )));
+            }
+        }
+    }
+
     let mut result = Vec::new();
     let mut completed: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut remaining: Vec<&WorkflowStep> = steps.iter().collect();
@@ -172,8 +203,11 @@ pub fn execution_order(steps: &[WorkflowStep]) -> Vec<Vec<&WorkflowStep>> {
         }
 
         if batch.is_empty() && !next_remaining.is_empty() {
-            // Circular dependency or missing dependency
-            break;
+            let stuck: Vec<&str> = next_remaining.iter().map(|s| s.id.as_str()).collect();
+            return Err(CoreError::WorkflowError(format!(
+                "Circular dependency detected among steps: {}",
+                stuck.join(", ")
+            )));
         }
 
         for step in &batch {
@@ -186,7 +220,7 @@ pub fn execution_order(steps: &[WorkflowStep]) -> Vec<Vec<&WorkflowStep>> {
         remaining = next_remaining;
     }
 
-    result
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -237,12 +271,67 @@ mod tests {
             },
         ];
 
-        let order = execution_order(&steps);
+        let order = execution_order(&steps).unwrap();
         assert_eq!(order.len(), 2);
         // First batch: a and c (no deps)
         assert_eq!(order[0].len(), 2);
         // Second batch: b (depends on a)
         assert_eq!(order[1].len(), 1);
         assert_eq!(order[1][0].id, "b");
+    }
+
+    #[test]
+    fn test_execution_order_circular_dependency() {
+        let steps = vec![
+            WorkflowStep {
+                id: "a".to_string(),
+                tool: "t:a".to_string(),
+                inputs: HashMap::new(),
+                depends_on: vec!["b".to_string()],
+                condition: None,
+            },
+            WorkflowStep {
+                id: "b".to_string(),
+                tool: "t:b".to_string(),
+                inputs: HashMap::new(),
+                depends_on: vec!["a".to_string()],
+                condition: None,
+            },
+        ];
+
+        let result = execution_order(&steps);
+        assert!(result.is_err());
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("Circular dependency"));
+    }
+
+    #[test]
+    fn test_execution_order_missing_dependency() {
+        let steps = vec![WorkflowStep {
+            id: "a".to_string(),
+            tool: "t:a".to_string(),
+            inputs: HashMap::new(),
+            depends_on: vec!["nonexistent".to_string()],
+            condition: None,
+        }];
+
+        let result = execution_order(&steps);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("unknown step"));
+    }
+
+    #[test]
+    fn test_interpolate_iteration_limit() {
+        // A resolved variable that doesn't produce new {{ }} patterns won't loop
+        let ctx = WorkflowContext::new(json!({"name": "test"}));
+        // Template with many separate placeholders still works within limit
+        let mut template = String::new();
+        for _ in 0..50 {
+            template.push_str("{{ input.name }} ");
+        }
+        let result = ctx.interpolate(&template);
+        assert!(result.contains("test"));
     }
 }

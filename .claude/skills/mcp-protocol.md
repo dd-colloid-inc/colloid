@@ -65,8 +65,26 @@ let (server_id, tool_name) = name.split_once(':')
 | -32101 | `SERVER_NOT_FOUND` | Unknown server |
 | -32103 | `AUTHORIZATION_DENIED` | Not authorized |
 | -32104 | `RATE_LIMITED` | Too many requests |
+| -32105 | `VALIDATION_ERROR` | Input validation failed |
 
 ## Transport
+
+The `Transport` trait provides an atomic `request()` method for send+receive:
+
+```rust
+#[async_trait]
+pub trait Transport: Send + Sync {
+    async fn send(&self, request: &JsonRpcRequest) -> Result<()>;
+    async fn receive(&self) -> Result<JsonRpcResponse>;
+    async fn close(&self) -> Result<()>;
+    fn is_connected(&self) -> bool;
+
+    /// Atomic send+receive (override for shared connections).
+    async fn request(&self, request: &JsonRpcRequest) -> Result<JsonRpcResponse>;
+}
+```
+
+**Always use `transport.request()` instead of separate `send()`/`receive()`** to prevent interleaved messages from concurrent callers.
 
 ### HTTP POST (Stateless)
 ```
@@ -86,6 +104,31 @@ event: message
 data: {"jsonrpc":"2.0","id":1,"result":{...}}
 ```
 
+### Unique JSON-RPC IDs
+
+Backend requests use monotonic `AtomicI64` counters — never hardcoded IDs:
+
+```rust
+static NEXT_REQUEST_ID: AtomicI64 = AtomicI64::new(1);
+let request = JsonRpcRequest::new(
+    NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed),
+    "tools/call",
+);
+```
+
+## Workflows
+
+`execution_order()` returns `Result` — errors on circular or missing dependencies:
+
+```rust
+// Returns Err(CoreError::WorkflowError(...)) on:
+// - Circular dependency (a depends on b, b depends on a)
+// - Missing dependency (step references unknown step)
+let batches = execution_order(&workflow.steps)?;
+```
+
+Interpolation has a **100 iteration limit** to prevent infinite loops from recursive templates.
+
 ## Adding New Method
 
 1. Add types in `colloid-core/src/protocol/mcp.rs`
@@ -100,3 +143,6 @@ data: {"jsonrpc":"2.0","id":1,"result":{...}}
 - [ ] Error codes match specification
 - [ ] Session validated before method handling
 - [ ] RBAC checked before tool execution
+- [ ] Use `transport.request()` (not separate send/receive)
+- [ ] Use `AtomicI64` for JSON-RPC IDs (not hardcoded)
+- [ ] Handle `execution_order()` `Result` (circular/missing deps)

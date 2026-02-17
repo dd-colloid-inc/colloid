@@ -87,6 +87,23 @@ async move {
 | `mcp.server_id` | Target server |
 | `mcp.tool_name` | Tool being called |
 
+## Audit Logger
+
+`AuditLogger` uses `tokio::sync::mpsc` (bounded channel, capacity 1024) with `tokio::spawn` for async background processing. **Never use `std::sync::mpsc` or `std::thread::spawn` in async code.**
+
+```rust
+// AuditLogger::new() creates a tokio::spawn background task
+let (sender, mut receiver) = tokio::sync::mpsc::channel::<AuditEvent>(1024);
+tokio::spawn(async move {
+    while let Some(event) = receiver.recv().await {
+        // process events
+    }
+});
+
+// Logging is non-blocking via try_send
+audit.log_tool_call(&identity.subject, &tool_name, AuditOutcome::Success);
+```
+
 ## Structured Logging
 
 ```rust

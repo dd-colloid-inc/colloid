@@ -82,7 +82,7 @@ crates/
 ### Core Traits
 | Trait | Purpose |
 |-------|---------|
-| `Transport` | Send/receive JSON-RPC messages |
+| `Transport` | Send/receive JSON-RPC messages. Use `request()` for atomic send+receive |
 | `Runtime` | Start/stop MCP servers (process, container, remote) |
 | `SecretProvider` | Get/set/delete secrets (Vault, AWS, file, memory) |
 | `RequestFilter` | Inspect/modify/block requests |
@@ -94,6 +94,8 @@ crates/
 
 ### Secret Management
 - AES-256-GCM encryption at rest
+- `encryption_key` **required** when `secrets.enabled = true` (validated at startup)
+- `FileProvider` uses **atomic file writes** (write `.tmp` then `rename()`)
 - Providers: `MemoryProvider`, `FileProvider`, `VaultProvider`, `AwsSecretsProvider`
 - Key generation: `SecretStore::generate_key_hex()`
 
@@ -189,9 +191,15 @@ inspection:
 - Use TLS for all connections
 - Apply RBAC before routing
 - Use constant-time comparison for secrets
+- Fail-closed on SSRF DNS resolution failure
+- `env_clear()` before `envs()` in process runtime
+- Scope idempotency keys per user, rate limiter keys per auth method
 
 ### Performance
 - Use `Arc` for shared state
-- Use `DashMap` for concurrent access
+- Use `DashMap` for concurrent access (with per-entry `Mutex` for mutable values)
 - Connection pooling for remote servers
 - Use circuit breakers to fail fast
+- Use `VecDeque` with capacity limits for bounded buffers
+- Use `tokio::sync::mpsc` for async channels (never `std::sync::mpsc`)
+- Use `AtomicI64` for unique JSON-RPC request IDs

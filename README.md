@@ -112,12 +112,24 @@ docker run -p 3001:3001 -v $(pwd)/config.yaml:/app/config.yaml colloid
 
 ## Usage
 
+### Authentication
+
+Colloid supports multiple auth methods. Use the appropriate header:
+
+| Auth Method | Header | Example |
+|-------------|--------|---------|
+| API Key | `X-API-Key` | `X-API-Key: your-api-key-at-least-32-chars` |
+| JWT/Bearer | `Authorization: Bearer` | `Authorization: Bearer eyJ...` |
+| OAuth2 | `Authorization: Bearer` | `Authorization: Bearer <access_token>` |
+
+The examples below use API Key authentication.
+
 ### Initialize Session
 
 ```bash
 curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
+  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,
@@ -135,7 +147,7 @@ curl -X POST http://localhost:3001/mcp \
 ```bash
 curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
+  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long" \
   -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}'
 ```
 
@@ -146,7 +158,7 @@ Tools are namespaced by server ID (`server:tool`):
 ```bash
 curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
-  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long" \
+  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 3,
@@ -164,7 +176,7 @@ Use `X-Idempotency-Key` header for safe retries:
 
 ```bash
 curl -X POST http://localhost:3001/mcp \
-  -H "Authorization: Bearer your-api-key" \
+  -H "X-API-Key: your-api-key-at-least-32-characters-long" \
   -H "X-Idempotency-Key: 550e8400-e29b-41d4-a716-446655440000" \
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", ...}'
 ```
@@ -175,7 +187,7 @@ For streaming responses:
 
 ```bash
 curl -N http://localhost:3001/mcp/sse \
-  -H "Authorization: Bearer your-secure-api-key-at-least-32-characters-long"
+  -H "X-API-Key: your-secure-api-key-at-least-32-characters-long"
 ```
 
 ## API Endpoints
@@ -263,7 +275,8 @@ Chain multiple tool calls into automated workflows:
 
 ```bash
 curl -X POST http://localhost:3001/mcp \
-  -H "Authorization: Bearer your-api-key" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your-api-key-at-least-32-characters-long" \
   -d '{
     "jsonrpc": "2.0",
     "id": 1,

@@ -6,7 +6,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::sync::RwLock;
@@ -234,27 +234,32 @@ impl InspectionEventHandler for TracingEventHandler {
 pub struct InspectionLogger {
     handlers: Vec<Arc<dyn InspectionEventHandler>>,
     event_tx: mpsc::Sender<InspectionEvent>,
-    buffer: Arc<RwLock<Vec<InspectionEvent>>>,
+    buffer: Arc<RwLock<VecDeque<InspectionEvent>>>,
 }
 
 impl InspectionLogger {
-    /// Create a new inspection logger.
+    /// Create a new inspection logger with a bounded event buffer.
+    ///
+    /// When the buffer is full, oldest events are dropped to make room for new ones.
     pub fn new(buffer_size: usize) -> Self {
         let (event_tx, mut event_rx) = mpsc::channel::<InspectionEvent>(1000);
-        let buffer = Arc::new(RwLock::new(Vec::with_capacity(buffer_size)));
+        let buffer = Arc::new(RwLock::new(VecDeque::with_capacity(buffer_size)));
         let buffer_clone = buffer.clone();
 
-        // Spawn background task to process events
+        // Spawn background task to process events into bounded buffer
         tokio::spawn(async move {
             while let Some(event) = event_rx.recv().await {
                 let mut buf = buffer_clone.write().await;
-                buf.push(event);
-
-                // Flush if buffer is full
                 if buf.len() >= buffer_size {
-                    // In production, this would write to a persistent store
-                    buf.clear();
+                    // Drop oldest events to stay within capacity
+                    let overflow = buf.len() - buffer_size + 1;
+                    tracing::debug!(
+                        dropped = overflow,
+                        "Inspection logger buffer full, dropping oldest events"
+                    );
+                    buf.drain(..overflow);
                 }
+                buf.push_back(event);
             }
         });
 
@@ -369,7 +374,7 @@ impl InspectionLogger {
 
     /// Get recent events from buffer.
     pub async fn get_recent_events(&self) -> Vec<InspectionEvent> {
-        self.buffer.read().await.clone()
+        self.buffer.read().await.iter().cloned().collect()
     }
 
     /// Get event count.
